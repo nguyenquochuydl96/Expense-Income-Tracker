@@ -1987,6 +1987,26 @@ export default function App() {
   // Sync edited Check tiền wallets back to Google Sheet when connected & Check tiền tab exists
   const handleSyncWalletsToSheet = useCallback(
     async (wallets: AppsScriptWalletPayload) => {
+      // Optimistically update local checkTienData cache so stale sheet values don't persist in state
+      setCheckTienData((prev) => {
+        if (!prev || !Array.isArray(prev.formattedRows)) return prev;
+        const nextRows = prev.formattedRows.map((row) => {
+          const owner = (row[1] || '').trim().toLowerCase();
+          if (owner === 'heo' || owner === 'mèo' || owner === 'meo') {
+            const w = owner === 'heo' ? wallets.heo : wallets.meo;
+            const updatedRow = [...row];
+            updatedRow[2] = formatNumberForSheet(w.cash, true, true);
+            updatedRow[3] = formatNumberForSheet(w.bank, true, true);
+            updatedRow[4] = formatNumberForSheet(w.ewallet, true, true);
+            updatedRow[5] = '0';
+            updatedRow[6] = formatNumberForSheet(w.receivable, true, true);
+            return updatedRow;
+          }
+          return row;
+        });
+        return { ...prev, formattedRows: nextRows };
+      });
+
       const effectiveToken = accessToken || getStoredAccessToken() || '';
       const effectiveSheetId = sheetMeta?.spreadsheetId || extractSpreadsheetId(spreadsheetInput);
       const isAppsScript = isAppsScriptUrl(effectiveSheetId);

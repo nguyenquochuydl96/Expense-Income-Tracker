@@ -15,6 +15,8 @@ import {
   ChevronRight,
   TrendingDown,
   TrendingUp,
+  RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
 import { CheckTienSheetData, TransactionRecord } from '../types/finance';
 import {
@@ -55,9 +57,47 @@ interface ReconcileCheckTienViewProps {
 type ReconcileSubTab = 'reconcile' | 'accounts' | 'becorp' | 'credit';
 
 const SAVED_WALLETS_KEY = 'heomeo_wallets_v3';
+const SAVED_WALLETS_LOCAL_EDITED_KEY = 'heomeo_wallets_local_edited_v1';
+const SAVED_CHECK_TIEN_SHEET_SIG_KEY = 'heomeo_check_tien_sheet_sig_v1';
 const SAVED_BE_SUBSIDY_KEY = 'heomeo_be_subsidy_quota_v1';
 const SAVED_OPENING_BALANCE_KEY = 'heomeo_reconcile_opening_balance_v1';
+const SAVED_RECONCILE_UI_STATE_KEY = 'heomeo_reconcile_ui_state_v1';
 const DEFAULT_BE_SUBSIDY = 2500000;
+
+function extractWalletsFromCheckTienData(data?: CheckTienSheetData | null): {
+  parsed: HeoMeoWallets;
+  sig: string;
+} | null {
+  if (!data || !data.formattedRows || data.formattedRows.length < 3) return null;
+  const rows = data.formattedRows;
+  const heoRow = rows.find((r: string[]) => (r[1] || '').trim().toLowerCase() === 'heo');
+  const meoRow = rows.find(
+    (r: string[]) =>
+      (r[1] || '').trim().toLowerCase() === 'mèo' ||
+      (r[1] || '').trim().toLowerCase() === 'meo'
+  );
+  if (!heoRow && !meoRow) return null;
+  const parsed: HeoMeoWallets = {
+    heo: heoRow
+      ? {
+          cash: parseSheetNumber(heoRow[2]),
+          bank: parseSheetNumber(heoRow[3]),
+          ewallet: parseSheetNumber(heoRow[4]) + parseSheetNumber(heoRow[5]),
+          receivable: parseSheetNumber(heoRow[6]),
+        }
+      : { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+    meo: meoRow
+      ? {
+          cash: parseSheetNumber(meoRow[2]),
+          bank: parseSheetNumber(meoRow[3]),
+          ewallet: parseSheetNumber(meoRow[4]) + parseSheetNumber(meoRow[5]),
+          receivable: parseSheetNumber(meoRow[6]),
+        }
+      : { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+  };
+  const sig = JSON.stringify(parsed);
+  return { parsed, sig };
+}
 
 const DEFAULT_WALLETS: HeoMeoWallets = {
   heo: {
@@ -83,7 +123,22 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   onSyncWalletsToSheet,
   onShowToast,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<ReconcileSubTab>('reconcile');
+  const savedUiState = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_RECONCILE_UI_STATE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const [activeSubTab, setActiveSubTab] = useState<ReconcileSubTab>(
+    () =>
+      savedUiState?.activeSubTab &&
+      ['reconcile', 'accounts', 'becorp', 'credit'].includes(savedUiState.activeSubTab)
+        ? savedUiState.activeSubTab
+        : 'reconcile'
+  );
   const { isPrivate } = usePrivacyMode();
 
   const renderMoney = (amount: number, forceSign = false, customSuffix = ' ₫') => {
@@ -95,11 +150,26 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return formatCurrency(amount, forceSign);
   };
   const walletSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingWalletSyncRef = useRef<HeoMeoWallets | null>(null);
+  const onSyncWalletsToSheetRef = useRef(onSyncWalletsToSheet);
+  onSyncWalletsToSheetRef.current = onSyncWalletsToSheet;
+  const onShowToastRef = useRef(onShowToast);
+  onShowToastRef.current = onShowToast;
 
+  // Flush any pending wallet sync when navigating away so edits right before switching tabs are never dropped
   useEffect(() => {
     return () => {
       if (walletSyncTimerRef.current) {
         clearTimeout(walletSyncTimerRef.current);
+        walletSyncTimerRef.current = null;
+      }
+      const pending = pendingWalletSyncRef.current;
+      const syncFn = onSyncWalletsToSheetRef.current;
+      if (pending && syncFn) {
+        pendingWalletSyncRef.current = null;
+        Promise.resolve(syncFn(pending)).catch((err: any) => {
+          console.warn('Could not flush Check tiền wallets on unmount:', err);
+        });
       }
     };
   }, []);
@@ -159,6 +229,9 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return DEFAULT_WALLETS;
   });
 
+  const latestWalletsRef = useRef<HeoMeoWallets>(wallets);
+  latestWalletsRef.current = wallets;
+
   // Save wallets on update
   useEffect(() => {
     try {
@@ -168,34 +241,87 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [wallets]);
 
-  // Sync wallets from live Google Sheet Check tiền data when synced
+  const sheetWalletsInfo = useMemo(
+    () => extractWalletsFromCheckTienData(checkTienData),
+    [checkTienData]
+  );
+
+  // Sync wallets from live Google Sheet ONLY on initial unedited state (never clobber user edits on tab switch)
   useEffect(() => {
-    if (checkTienData && checkTienData.formattedRows && checkTienData.formattedRows.length >= 3) {
-      const rows = checkTienData.formattedRows;
-      const heoRow = rows.find((r: string[]) => (r[1] || '').trim().toLowerCase() === 'heo');
-      const meoRow = rows.find(
-        (r: string[]) =>
-          (r[1] || '').trim().toLowerCase() === 'mèo' ||
-          (r[1] || '').trim().toLowerCase() === 'meo'
-      );
-      if (heoRow && meoRow) {
-        setWallets({
-          heo: {
-            cash: parseSheetNumber(heoRow[2]),
-            bank: parseSheetNumber(heoRow[3]),
-            ewallet: parseSheetNumber(heoRow[4]) + parseSheetNumber(heoRow[5]),
-            receivable: parseSheetNumber(heoRow[6]),
-          },
-          meo: {
-            cash: parseSheetNumber(meoRow[2]),
-            bank: parseSheetNumber(meoRow[3]),
-            ewallet: parseSheetNumber(meoRow[4]) + parseSheetNumber(meoRow[5]),
-            receivable: parseSheetNumber(meoRow[6]),
-          },
+    if (!sheetWalletsInfo) return;
+    try {
+      const isLocalEdited = localStorage.getItem(SAVED_WALLETS_LOCAL_EDITED_KEY) === '1';
+      if (isLocalEdited) return;
+
+      const lastAppliedSig = localStorage.getItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY);
+      if (lastAppliedSig === sheetWalletsInfo.sig) return;
+
+      const cur = latestWalletsRef.current;
+      const isCurrentAllZero =
+        cur.heo.cash === 0 &&
+        cur.heo.bank === 0 &&
+        cur.heo.ewallet === 0 &&
+        cur.heo.receivable === 0 &&
+        cur.meo.cash === 0 &&
+        cur.meo.bank === 0 &&
+        cur.meo.ewallet === 0 &&
+        cur.meo.receivable === 0;
+
+      if (isCurrentAllZero && !lastAppliedSig) {
+        setWallets(sheetWalletsInfo.parsed);
+        localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(sheetWalletsInfo.parsed));
+        localStorage.setItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY, sheetWalletsInfo.sig);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [sheetWalletsInfo]);
+
+  const persistAndQueueSync = (next: HeoMeoWallets, immediateSync = false) => {
+    try {
+      localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(next));
+      localStorage.setItem(SAVED_WALLETS_LOCAL_EDITED_KEY, '1');
+      if (sheetWalletsInfo) {
+        localStorage.setItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY, sheetWalletsInfo.sig);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (onSyncWalletsToSheetRef.current) {
+      if (walletSyncTimerRef.current) {
+        clearTimeout(walletSyncTimerRef.current);
+        walletSyncTimerRef.current = null;
+      }
+      if (immediateSync) {
+        pendingWalletSyncRef.current = null;
+        Promise.resolve(onSyncWalletsToSheetRef.current(next)).catch((err: any) => {
+          console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
+          const errMsg = err?.message || 'Không thể kết nối Google Sheet';
+          onShowToastRef.current?.(
+            'error',
+            `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
+          );
         });
+      } else {
+        pendingWalletSyncRef.current = next;
+        walletSyncTimerRef.current = setTimeout(async () => {
+          pendingWalletSyncRef.current = null;
+          walletSyncTimerRef.current = null;
+          try {
+            await onSyncWalletsToSheetRef.current?.(next);
+          } catch (err: any) {
+            console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
+            const errMsg = err?.message || 'Không thể kết nối Google Sheet';
+            onShowToastRef.current?.(
+              'error',
+              `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
+            );
+          }
+        }, 1200);
       }
     }
-  }, [checkTienData]);
+  };
 
   const handleWalletChange = (
     person: 'heo' | 'meo',
@@ -204,7 +330,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   ) => {
     let num = 0;
     if (typeof rawVal === 'number') {
-      num = rawVal;
+      num = Number.isFinite(rawVal) ? rawVal : 0;
     } else {
       const evaluated = evaluateMoneyExpression(rawVal);
       if (evaluated !== null) {
@@ -222,25 +348,33 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           [field]: num,
         },
       };
-      if (onSyncWalletsToSheet) {
-        if (walletSyncTimerRef.current) {
-          clearTimeout(walletSyncTimerRef.current);
-        }
-        walletSyncTimerRef.current = setTimeout(async () => {
-          try {
-            await onSyncWalletsToSheet(next);
-          } catch (err: any) {
-            console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
-            const errMsg = err?.message || 'Không thể kết nối Google Sheet';
-            onShowToast?.(
-              'error',
-              `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
-            );
-          }
-        }, 1200);
-      }
+      persistAndQueueSync(next, false);
       return next;
     });
+  };
+
+  const handleResetAllWallets = () => {
+    const emptyWallets: HeoMeoWallets = {
+      heo: { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+      meo: { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+    };
+    setWallets(emptyWallets);
+    persistAndQueueSync(emptyWallets, true);
+    onShowToast?.('success', 'Đã xóa trắng tất cả ô số dư ví về 0.');
+  };
+
+  const handleLoadWalletsFromSheet = () => {
+    if (!sheetWalletsInfo) return;
+    setWallets(sheetWalletsInfo.parsed);
+    try {
+      localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(sheetWalletsInfo.parsed));
+      localStorage.setItem(SAVED_WALLETS_LOCAL_EDITED_KEY, '1');
+      localStorage.setItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY, sheetWalletsInfo.sig);
+    } catch {
+      // ignore
+    }
+    pendingWalletSyncRef.current = null;
+    onShowToast?.('success', 'Đã nạp lại số dư ví từ tab "Check tiền" trên Google Sheet.');
   };
 
   // Real Money Totals (Heo, Mèo, Combined)
@@ -267,11 +401,23 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return getBillingCycleRange(activeReconcileMonth, 20, 19);
   }, [activeReconcileMonth]);
 
-  const [cyclePreset, setCyclePreset] = useState<'standard_20_19' | 'becorp_26_25' | 'custom'>('standard_20_19');
-  const [cycleStart, setCycleStart] = useState<string>(defaultCycle.startDate);
-  const [cycleEnd, setCycleEnd] = useState<string>(defaultCycle.endDate);
+  const [cyclePreset, setCyclePreset] = useState<'standard_20_19' | 'becorp_26_25' | 'custom'>(() =>
+    savedUiState?.cyclePreset && ['standard_20_19', 'becorp_26_25', 'custom'].includes(savedUiState.cyclePreset)
+      ? savedUiState.cyclePreset
+      : 'standard_20_19'
+  );
+  const [cycleStart, setCycleStart] = useState<string>(() =>
+    savedUiState?.cyclePreset === 'custom' && savedUiState?.cycleStart
+      ? savedUiState.cycleStart
+      : defaultCycle.startDate
+  );
+  const [cycleEnd, setCycleEnd] = useState<string>(() =>
+    savedUiState?.cyclePreset === 'custom' && savedUiState?.cycleEnd
+      ? savedUiState.cycleEnd
+      : defaultCycle.endDate
+  );
 
-  // Sync cycle start/end when selectedMonth changes
+  // Sync cycle start/end when selectedMonth or preset changes (preserve custom range)
   useEffect(() => {
     if (cyclePreset === 'standard_20_19') {
       const c = getBillingCycleRange(activeReconcileMonth, 20, 19);
@@ -284,19 +430,44 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [activeReconcileMonth, cyclePreset]);
 
+  // Persist sub-tab & cycle selection across tab switches
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SAVED_RECONCILE_UI_STATE_KEY,
+        JSON.stringify({
+          activeSubTab,
+          cyclePreset,
+          cycleStart,
+          cycleEnd,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [activeSubTab, cyclePreset, cycleStart, cycleEnd]);
+
   // ═══════ TÍNH TOÁN THEO CHU KỲ (INCOME − EXPENSE + CREDIT) ═══════
   const cycleReconcileStats = useMemo(() => {
+    const startBound = cycleStart <= cycleEnd ? cycleStart : cycleEnd;
+    const endBound = cycleStart <= cycleEnd ? cycleEnd : cycleStart;
+
     // 1. Income within cycle
     const incomeRows = allRecords.filter(
-      (r) => r.sheetType === 'Income' && r.isoDate >= cycleStart && r.isoDate <= cycleEnd
+      (r) => r.sheetType === 'Income' && r.isoDate >= startBound && r.isoDate <= endBound
     );
     let cycleIncome = incomeRows.reduce((s, r) => s + r.amount, 0);
-    // Fallback: If income has monthKey matching selectedMonth
-    if (cycleIncome === 0 && selectedMonth !== 'ALL') {
+    let effectiveIncomeCount = incomeRows.length;
+
+    // Fallback: Only when using preset cycle (not custom range) and no income in date bounds
+    if (cycleIncome === 0 && cyclePreset !== 'custom' && selectedMonth !== 'ALL') {
       const monthIncomeRows = allRecords.filter(
         (r) => r.sheetType === 'Income' && r.monthKey === selectedMonth
       );
-      cycleIncome = monthIncomeRows.reduce((s, r) => s + r.amount, 0);
+      if (monthIncomeRows.length > 0) {
+        cycleIncome = monthIncomeRows.reduce((s, r) => s + r.amount, 0);
+        effectiveIncomeCount = monthIncomeRows.length;
+      }
     }
 
     // 2. Expense within cycle (exclude internal budget transfer records)
@@ -304,8 +475,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       (r) =>
         r.sheetType === 'Expenses' &&
         !isBudgetTransferRecord(r) &&
-        r.isoDate >= cycleStart &&
-        r.isoDate <= cycleEnd
+        r.isoDate >= startBound &&
+        r.isoDate <= endBound
     );
     const cycleExpense = expenseRows.reduce((s, r) => s + r.amount, 0);
 
@@ -315,8 +486,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
         r.sheetType === 'Expenses' &&
         !isBudgetTransferRecord(r) &&
         r.credit !== 0 &&
-        r.isoDate >= cycleStart &&
-        r.isoDate <= cycleEnd
+        r.isoDate >= startBound &&
+        r.isoDate <= endBound
     );
     const cycleCredit = creditRows.reduce((s, r) => s + r.credit, 0);
 
@@ -328,7 +499,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
     return {
       cycleIncome,
-      incomeCount: incomeRows.length,
+      incomeCount: effectiveIncomeCount,
       cycleExpense,
       expenseCount: expenseRows.length,
       cycleCredit,
@@ -336,7 +507,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       theoreticalRemaining,
       discrepancy,
     };
-  }, [allRecords, cycleStart, cycleEnd, selectedMonth, totalRealMoney, openingBalance]);
+  }, [allRecords, cycleStart, cycleEnd, cyclePreset, selectedMonth, totalRealMoney, openingBalance]);
 
   // ═══════ BE CORP SUBSIDY TRACKER (2.5M / THÁNG) ═══════
   const [beSubsidyQuota, setBeSubsidyQuota] = useState<number>(() => {
@@ -706,15 +877,27 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                           Tiền kết chuyển từ kỳ trước
                         </span>
                       </div>
-                      <span className="font-mono-tabular font-extrabold text-teal-700 dark:text-teal-400 text-sm shrink-0">
-                        {renderMoney(openingBalance, openingBalance !== 0)}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {openingBalance !== 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setOpeningBalance(0)}
+                            className="text-[10px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                            title="Đặt số dư đầu kỳ về 0"
+                          >
+                            Về 0
+                          </button>
+                        )}
+                        <span className="font-mono-tabular font-extrabold text-teal-700 dark:text-teal-400 text-sm">
+                          {renderMoney(openingBalance, openingBalance !== 0)}
+                        </span>
+                      </div>
                     </div>
                     <MoneyCalculatorInput
                       value={openingBalance === 0 ? '' : formatNumberForSheet(openingBalance, false, true)}
                       onChange={(_str, num) => setOpeningBalance(num)}
                       placeholder="0 ₫"
-                      size="xs"
+                      size="sm"
                       theme="teal"
                       allowNegative={true}
                       isPrivate={isPrivate}
@@ -786,26 +969,50 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
             {/* Column 2: Actual Real-World Money of Heo & Mèo */}
             <div className="lg:col-span-5 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between bg-white dark:bg-slate-800/40 shadow-2xs">
               <div>
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-700">
                   <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
                     02. Tiền Thực Tế Ngoài Đời (Heo &amp; Mèo)
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab('accounts')}
-                    className="text-xs font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-300 flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Xem toàn màn hình</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {sheetWalletsInfo && (
+                      <button
+                        type="button"
+                        onClick={handleLoadWalletsFromSheet}
+                        className="px-2 py-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 rounded-md flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Nạp số dư ví hiện tại từ tab Check tiền trên Google Sheet"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Nạp Sheet</span>
+                      </button>
+                    )}
+                    {totalRealMoney !== 0 && (
+                      <button
+                        type="button"
+                        onClick={handleResetAllWallets}
+                        className="px-2 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-md flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Xóa tất cả số dư ví về 0 để nhập mới"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Xóa về 0</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('accounts')}
+                      className="text-xs font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-300 flex items-center gap-0.5 cursor-pointer pl-1"
+                    >
+                      <span>Toàn màn hình</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
-                {/* Sub-cards for Heo & Mèo */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                  {/* Heo mini card */}
-                  <div className="p-3 bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl space-y-2.5">
+                {/* Stacked wide sub-cards for Heo & Mèo so MoneyCalculatorInput never clips or overlaps */}
+                <div className="space-y-3 mt-4">
+                  {/* Heo card */}
+                  <div className="p-3 sm:p-3.5 bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl space-y-2.5">
                     <div className="flex items-center justify-between border-b border-rose-200 dark:border-rose-900/60 pb-1.5">
-                      <span className="text-xs font-bold text-rose-950 dark:text-rose-200 flex items-center gap-1">
+                      <span className="text-xs font-bold text-rose-950 dark:text-rose-200 flex items-center gap-1.5">
                         <span>🐷</span> Heo
                       </span>
                       <strong className="text-xs font-extrabold font-mono-tabular text-rose-950 dark:text-rose-200">
@@ -813,21 +1020,19 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                       </strong>
                     </div>
 
-                    <div className="space-y-2 text-[11px]">
+                    <div className="space-y-2 text-xs">
                       {WALLET_FIELDS.map((f) => (
-                        <div key={f.key} className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-700 dark:text-slate-300 font-semibold">{f.label}:</span>
-                          </div>
+                        <div key={f.key} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2.5">
+                          <span className="text-slate-700 dark:text-slate-300 font-semibold text-[11px] shrink-0">{f.label}:</span>
                           <MoneyCalculatorInput
                             value={wallets.heo[f.key] === 0 ? '' : formatNumberForSheet(wallets.heo[f.key], false, true)}
                             onChange={(_str, num) => handleWalletChange('heo', f.key, num)}
                             placeholder="0 ₫"
-                            size="xs"
+                            size="sm"
                             theme="rose"
                             allowNegative={true}
                             isPrivate={isPrivate}
-                            className="w-full"
+                            className="w-full sm:w-52 shrink-0"
                             inputClassName={`text-right font-mono-tabular font-bold text-rose-950 dark:text-rose-200 ${isPrivate ? 'select-none blur-[4px] focus:blur-none transition-all' : ''}`}
                           />
                         </div>
@@ -835,10 +1040,10 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     </div>
                   </div>
 
-                  {/* Mèo mini card */}
-                  <div className="p-3 bg-sky-50/50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 rounded-xl space-y-2.5">
+                  {/* Mèo card */}
+                  <div className="p-3 sm:p-3.5 bg-sky-50/50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 rounded-xl space-y-2.5">
                     <div className="flex items-center justify-between border-b border-sky-200 dark:border-sky-900/60 pb-1.5">
-                      <span className="text-xs font-bold text-sky-950 dark:text-sky-200 flex items-center gap-1">
+                      <span className="text-xs font-bold text-sky-950 dark:text-sky-200 flex items-center gap-1.5">
                         <span>🐱</span> Mèo
                       </span>
                       <strong className="text-xs font-extrabold font-mono-tabular text-sky-950 dark:text-sky-200">
@@ -846,21 +1051,19 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                       </strong>
                     </div>
 
-                    <div className="space-y-2 text-[11px]">
+                    <div className="space-y-2 text-xs">
                       {WALLET_FIELDS.map((f) => (
-                        <div key={f.key} className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-700 dark:text-slate-300 font-semibold">{f.label}:</span>
-                          </div>
+                        <div key={f.key} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2.5">
+                          <span className="text-slate-700 dark:text-slate-300 font-semibold text-[11px] shrink-0">{f.label}:</span>
                           <MoneyCalculatorInput
                             value={wallets.meo[f.key] === 0 ? '' : formatNumberForSheet(wallets.meo[f.key], false, true)}
                             onChange={(_str, num) => handleWalletChange('meo', f.key, num)}
                             placeholder="0 ₫"
-                            size="xs"
+                            size="sm"
                             theme="sky"
                             allowNegative={true}
                             isPrivate={isPrivate}
-                            className="w-full"
+                            className="w-full sm:w-52 shrink-0"
                             inputClassName={`text-right font-mono-tabular font-bold text-sky-950 dark:text-sky-200 ${isPrivate ? 'select-none blur-[4px] focus:blur-none transition-all' : ''}`}
                           />
                         </div>
@@ -979,11 +1182,33 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               </p>
             </div>
 
-            <div className="flex items-center gap-3 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60 px-4 py-2.5 rounded-xl text-xs">
-              <span className="text-teal-800 dark:text-teal-300 font-medium">Tổng tài sản 2 người:</span>
-              <strong className="text-lg font-extrabold font-mono-tabular text-teal-950 dark:text-teal-100">
-                {renderMoney(totalRealMoney)}
-              </strong>
+            <div className="flex flex-wrap items-center gap-2">
+              {sheetWalletsInfo && (
+                <button
+                  type="button"
+                  onClick={handleLoadWalletsFromSheet}
+                  className="px-3 py-2 text-xs font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 rounded-xl flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Nạp từ Sheet</span>
+                </button>
+              )}
+              {totalRealMoney !== 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetAllWallets}
+                  className="px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Xóa về 0</span>
+                </button>
+              )}
+              <div className="flex items-center gap-3 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60 px-4 py-2.5 rounded-xl text-xs">
+                <span className="text-teal-800 dark:text-teal-300 font-medium">Tổng tài sản 2 người:</span>
+                <strong className="text-lg font-extrabold font-mono-tabular text-teal-950 dark:text-teal-100">
+                  {renderMoney(totalRealMoney)}
+                </strong>
+              </div>
             </div>
           </div>
 

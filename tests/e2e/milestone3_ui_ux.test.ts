@@ -362,6 +362,27 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(/\d+,\d+\s*₫/.test(row3)).toBe(true);
     expect(row3.includes('••••')).toBe(false);
   });
+
+  it('M3.18: ReconcileCheckTienView preserves wallet edits, prevents checkTienData clobbering, and Calculator defaults x1k', () => {
+    const calcSrc = readProjectFile('src/components/MoneyCalculatorInput.tsx');
+    expect(calcSrc.includes('calcAutoThousands')).toBe(true);
+    expect(calcSrc.includes('computeEffectiveMoneyValue(calcExpr, calcAutoThousands, allowNegative)')).toBe(true);
+    expect(calcSrc.includes('×1k {calcAutoThousands ?')).toBe(true);
+    expect(calcSrc.includes('pr-[7.75rem]')).toBe(true);
+    expect(calcSrc.includes('pr-[5.25rem]')).toBe(true);
+
+    const reconcileSrc = readProjectFile('src/components/ReconcileCheckTienView.tsx');
+    expect(reconcileSrc.includes('SAVED_WALLETS_LOCAL_EDITED_KEY')).toBe(true);
+    expect(reconcileSrc.includes('SAVED_CHECK_TIEN_SHEET_SIG_KEY')).toBe(true);
+    expect(reconcileSrc.includes('SAVED_RECONCILE_UI_STATE_KEY')).toBe(true);
+    expect(reconcileSrc.includes('pendingWalletSyncRef')).toBe(true);
+    expect(reconcileSrc.includes('Xóa về 0')).toBe(true);
+    expect(reconcileSrc.includes('Nạp Sheet')).toBe(true);
+    expect(reconcileSrc.includes("cyclePreset !== 'custom'")).toBe(true);
+
+    const appSrc = readProjectFile('src/App.tsx');
+    expect(appSrc.includes('Optimistically update local checkTienData cache')).toBe(true);
+  });
 });
 
 // Auto-run if executed directly via tsx/ts-node or node

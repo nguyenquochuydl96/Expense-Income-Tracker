@@ -118,16 +118,27 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
 
   const [isCalcOpen, setIsCalcOpen] = useState<boolean>(false);
   const [calcExpr, setCalcExpr] = useState<string>('');
+  const [calcAutoThousands, setCalcAutoThousands] = useState<boolean>(autoThousands);
   const [isFocused, setIsFocused] = useState<boolean>(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const calcInputRef = useRef<HTMLInputElement>(null);
   const lastEmittedNumRef = useRef<number | null>(null);
+  const lastExternalValueRef = useRef<string | number>(value);
+  const manualToggleRef = useRef<boolean>(false);
 
   // Sync external value changes if not actively emitted by this component
   useEffect(() => {
+    const valueChanged = lastExternalValueRef.current !== value;
+    lastExternalValueRef.current = value;
+    if (!valueChanged) return;
+
     const num = parseMoneyNumber(value);
     if (lastEmittedNumRef.current !== null && lastEmittedNumRef.current === num) {
       return;
     }
+    lastEmittedNumRef.current = null;
+    manualToggleRef.current = false;
+
     if (autoThousands) {
       if (num === 0) {
         setIsAutoThousands(true);
@@ -149,6 +160,7 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
 
   // Toggle x1k mode
   const toggleAutoThousands = () => {
+    manualToggleRef.current = true;
     const nextAuto = !isAutoThousands;
     setIsAutoThousands(nextAuto);
     const effective = computeEffectiveMoneyValue(text, nextAuto, allowNegative);
@@ -169,34 +181,56 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     const raw = e.target.value;
     setText(raw);
 
+    if (raw.trim() === '') {
+      if (autoThousands && !manualToggleRef.current) {
+        setIsAutoThousands(true);
+      }
+      lastEmittedNumRef.current = 0;
+      onChange('', 0);
+      return;
+    }
+
     const effective = computeEffectiveMoneyValue(raw, isAutoThousands, allowNegative);
     if (effective !== null) {
       lastEmittedNumRef.current = effective.num;
       onChange(effective.formatted, effective.num);
-    } else {
-      if (raw.trim() === '' || raw.trim() === '-') {
-        lastEmittedNumRef.current = 0;
-        onChange(raw, 0);
-      }
+    } else if (raw.trim() === '-') {
+      lastEmittedNumRef.current = 0;
+      onChange(raw, 0);
     }
   };
 
   // Commit on Enter, '=', or blur
   const handleCommit = () => {
+    if (text.trim() === '' || text.trim() === '-') {
+      setText('');
+      if (autoThousands && !manualToggleRef.current) {
+        setIsAutoThousands(true);
+      }
+      lastEmittedNumRef.current = 0;
+      onChange('', 0);
+      return;
+    }
+
     const effective = computeEffectiveMoneyValue(text, isAutoThousands, allowNegative);
     if (effective !== null) {
+      if (effective.num === 0) {
+        setText('');
+        lastEmittedNumRef.current = 0;
+        onChange('', 0);
+        return;
+      }
       // If user typed an expression or plain number in x1k mode, preserve consistent representation
       if (isAutoThousands && Math.abs(effective.num) % 100 === 0 && !hasExplicitUnit(text) && !hasThousandSeparator(text)) {
         setText(String(effective.num / 1000));
       } else if (
         isAutoThousands &&
         Math.abs(effective.num) % 100 === 0 &&
-        Math.abs(effective.num) < 1000 &&
-        effective.num !== 0
+        Math.abs(effective.num) < 1000
       ) {
         setText(String(effective.num / 1000));
       } else {
-        if (isAutoThousands && Math.abs(effective.num) < 1000 && effective.num !== 0) {
+        if (isAutoThousands && Math.abs(effective.num) < 1000) {
           setIsAutoThousands(false);
         }
         setText(effective.formatted);
@@ -230,12 +264,28 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     setIsFocused(true);
   };
 
+  // Format numeric value cleanly for Calculator display under given x1k mode
+  const formatForCalcExpr = (num: number, useAutoThousands: boolean): { expr: string; keepAuto: boolean } => {
+    if (num === 0) return { expr: '', keepAuto: useAutoThousands };
+    if (useAutoThousands && Math.abs(num) % 100 === 0) {
+      return { expr: String(num / 1000), keepAuto: true };
+    }
+    return { expr: formatMoneyString(num), keepAuto: false };
+  };
+
   // Calculator Popover Methods
   const openCalculator = () => {
     if (disabled) return;
     const effective = computeEffectiveMoneyValue(text, isAutoThousands, allowNegative);
-    const initial = effective !== null && effective.num !== 0 ? formatMoneyString(effective.num) : '';
-    setCalcExpr(initial);
+    const num = effective !== null ? effective.num : 0;
+    const initialAuto = autoThousands
+      ? num === 0 || Math.abs(num) % 100 === 0
+        ? isAutoThousands
+        : false
+      : false;
+    const { expr, keepAuto } = formatForCalcExpr(num, initialAuto);
+    setCalcAutoThousands(keepAuto);
+    setCalcExpr(expr);
     setIsCalcOpen(true);
   };
 
@@ -243,30 +293,50 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     setIsCalcOpen(false);
   };
 
-  // Calc live preview inside modal
+  // Calc live preview inside modal (respects calcAutoThousands x1k mode!)
   const calcResult = useMemo(() => {
-    if (!calcExpr.trim()) return 0;
-    const res = evaluateMoneyExpression(calcExpr);
-    let n = res !== null ? res : parseMoneyNumber(calcExpr);
-    if (!allowNegative && n < 0) {
-      n = 0;
+    if (!calcExpr.trim() || calcExpr.trim() === '-') return 0;
+    const effective = computeEffectiveMoneyValue(calcExpr, calcAutoThousands, allowNegative);
+    if (effective !== null) return effective.num;
+    const fallback = evaluateMoneyExpression(calcExpr);
+    if (fallback !== null) {
+      let n = fallback;
+      if (calcAutoThousands && !hasExplicitUnit(calcExpr) && !hasThousandSeparator(calcExpr)) {
+        n = Math.round(n * 1000);
+      }
+      return !allowNegative && n < 0 ? 0 : n;
     }
-    return n;
-  }, [calcExpr, allowNegative]);
+    return 0;
+  }, [calcExpr, calcAutoThousands, allowNegative]);
+
+  const toggleCalcAutoThousands = () => {
+    setCalcAutoThousands((prev) => !prev);
+  };
 
   const handleCalcAppend = (token: string) => {
     setCalcExpr((prev) => {
       if (token === 'C') return '';
       if (token === 'DEL') return prev.slice(0, -1);
       if (token === '=') {
-        const evaluated = evaluateMoneyExpression(prev);
-        let n = evaluated !== null ? evaluated : parseMoneyNumber(prev);
+        const evaluated = computeEffectiveMoneyValue(prev, calcAutoThousands, allowNegative);
+        if (!evaluated) return prev;
+        let n = evaluated.num;
         if (!allowNegative && n < 0) n = 0;
+        if (calcAutoThousands) {
+          if (Math.abs(n) % 100 === 0) {
+            return n === 0 ? '0' : String(n / 1000);
+          }
+          setCalcAutoThousands(false);
+        }
         return formatMoneyString(n);
       }
       if (['+', '-', '*', '/'].includes(token) && !prev.trim()) {
+        if (token === '-' && allowNegative) {
+          return '-';
+        }
         const currentVal = computeEffectiveMoneyValue(text, isAutoThousands, allowNegative)?.num || 0;
-        return `${formatMoneyString(currentVal)} ${token} `;
+        const { expr } = formatForCalcExpr(currentVal, calcAutoThousands);
+        return expr ? `${expr} ${token} ` : '';
       }
       if (['+', '-', '*', '/'].includes(token)) {
         return `${prev.trim()} ${token} `;
@@ -277,11 +347,19 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
 
   const handleQuickAdd = (amount: number) => {
     setCalcExpr((prev) => {
-      const evaluated = evaluateMoneyExpression(prev);
-      const current = evaluated !== null ? evaluated : parseMoneyNumber(prev) || 0;
+      const currentEffective = prev.trim()
+        ? computeEffectiveMoneyValue(prev, calcAutoThousands, allowNegative)
+        : null;
+      const current = currentEffective ? currentEffective.num : 0;
       let next = current + amount;
       if (!allowNegative && next < 0) next = 0;
-      return formatMoneyString(next);
+      if (calcAutoThousands) {
+        if (Math.abs(next) % 100 === 0) {
+          return next === 0 ? '' : String(next / 1000);
+        }
+        setCalcAutoThousands(false);
+      }
+      return next === 0 ? '' : formatMoneyString(next);
     });
   };
 
@@ -290,13 +368,15 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     if (!allowNegative && finalNum < 0) {
       finalNum = 0;
     }
-    const formatted = formatMoneyString(finalNum);
-    if (isAutoThousands && Math.abs(finalNum) % 100 === 0) {
+    const formatted = finalNum === 0 ? '' : formatMoneyString(finalNum);
+    if (finalNum === 0) {
+      setIsAutoThousands(autoThousands);
+      setText('');
+    } else if (calcAutoThousands && Math.abs(finalNum) % 100 === 0) {
+      setIsAutoThousands(true);
       setText(String(finalNum / 1000));
     } else {
-      if (isAutoThousands) {
-        setIsAutoThousands(false);
-      }
+      setIsAutoThousands(false);
       setText(formatted);
     }
     lastEmittedNumRef.current = finalNum;
@@ -309,6 +389,9 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     if (!isCalcOpen) return;
 
     const onWindowKeyDown = (e: KeyboardEvent) => {
+      const activeIsCalcInput =
+        calcInputRef.current !== null && document.activeElement === calcInputRef.current;
+
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -317,6 +400,9 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
       } else if (e.key === 'Enter') {
         e.preventDefault();
         handleApplyCalc();
+      } else if (activeIsCalcInput) {
+        // Let the editable calculator input handle normal typing directly
+        return;
       } else if (e.key === 'Backspace') {
         e.preventDefault();
         handleCalcAppend('DEL');
@@ -326,7 +412,10 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
       } else if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
         handleCalcAppend(e.key);
-      } else if (['+', '-', '*', '/', '(', ')', '.'].includes(e.key)) {
+      } else if (['+', '-', '*', '/', '(', ')', '.', ','].includes(e.key)) {
+        e.preventDefault();
+        handleCalcAppend(e.key);
+      } else if (['k', 'K', 'm', 'M', 't', 'T', 'r', 'R'].includes(e.key)) {
         e.preventDefault();
         handleCalcAppend(e.key);
       } else if (e.key === '=') {
@@ -337,7 +426,7 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
 
     window.addEventListener('keydown', onWindowKeyDown, true);
     return () => window.removeEventListener('keydown', onWindowKeyDown, true);
-  }, [isCalcOpen, calcResult, calcExpr]);
+  }, [isCalcOpen, calcResult, calcExpr, calcAutoThousands]);
 
   // Size styling variants
   const sizeClasses = {
@@ -361,7 +450,22 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     lg: 'w-4 h-4',
   }[size];
 
-  const prClass = size === 'xs' ? 'pr-24 sm:pr-20' : size === 'sm' ? 'pr-24 sm:pr-20' : 'pr-28 sm:pr-24';
+  const showThousandsSuffix =
+    !isPrivate &&
+    isAutoThousands &&
+    !hasExplicitUnit(text) &&
+    !hasThousandSeparator(text) &&
+    !isExpression(text.trim().replace(/^-/, '')) &&
+    text.trim() !== '' &&
+    text.trim() !== '-';
+
+  const prClass = showThousandsSuffix
+    ? size === 'xs' || size === 'sm'
+      ? 'pr-[7.75rem] sm:pr-[7.25rem]'
+      : 'pr-[8.5rem] sm:pr-[8rem]'
+    : size === 'xs' || size === 'sm'
+    ? 'pr-[5.25rem] sm:pr-[4.75rem]'
+    : 'pr-[5.75rem] sm:pr-[5.25rem]';
 
   return (
     <div className={`relative inline-block w-full ${className}`}>
@@ -388,22 +492,18 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
         {/* Right-aligned action buttons and x1k suffix */}
         <div className="absolute right-1.5 flex items-center gap-1.5 sm:gap-1">
           {/* Faint ,000 d suffix */}
-          {!isPrivate &&
-            isAutoThousands &&
-            !hasExplicitUnit(text) &&
-            !hasThousandSeparator(text) &&
-            text.trim() !== '' &&
-            text.trim() !== '-' && (
-              <span className="text-[11px] font-mono-tabular font-medium text-slate-400 dark:text-slate-500 select-none pointer-events-none pr-0.5">
-                ,000 ₫
-              </span>
-            )}
+          {showThousandsSuffix && (
+            <span className="text-[11px] font-mono-tabular font-medium text-slate-400 dark:text-slate-500 select-none pointer-events-none pr-0.5">
+              ,000 ₫
+            </span>
+          )}
 
           {/* Quick toggle x1k button */}
           <button
             type="button"
             tabIndex={-1}
             disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={toggleAutoThousands}
             title={
               isAutoThousands
@@ -424,6 +524,7 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
             type="button"
             tabIndex={-1}
             disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={openCalculator}
             title="Mở máy tính cộng trừ tiền (Calculator)"
             className={`rounded-md transition-colors ${styleTheme.btn} ${calcBtnSize} cursor-pointer`}
@@ -475,10 +576,34 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
               </button>
             </div>
 
-            {/* Display Screen */}
-            <div className="bg-slate-900 text-white p-3.5 rounded-xl space-y-1 text-right font-mono-tabular shadow-inner">
-              <div className="text-xs text-slate-400 truncate min-h-[1.25rem]">
-                {calcExpr || '0'}
+            {/* Display Screen with inline editable input + x1k toggle */}
+            <div className="bg-slate-900 text-white p-3.5 rounded-xl space-y-1.5 text-right font-mono-tabular shadow-inner">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={toggleCalcAutoThousands}
+                  title={
+                    calcAutoThousands
+                      ? 'Đang bật tự động nhân 1,000 (×1k) cho số nhập vào. Bấm để tắt.'
+                      : 'Đang tắt nhân 1,000 (nhập số đồng nguyên bản). Bấm để bật ×1k.'
+                  }
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-md transition-colors cursor-pointer select-none border shrink-0 ${
+                    calcAutoThousands
+                      ? 'bg-teal-500/20 text-teal-300 border-teal-400/50'
+                      : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  ×1k {calcAutoThousands ? 'BẬT' : 'TẮT'}
+                </button>
+                <input
+                  ref={calcInputRef}
+                  type="text"
+                  value={calcExpr}
+                  onChange={(e) => setCalcExpr(e.target.value)}
+                  placeholder="0"
+                  aria-label="Biểu thức máy tính tiền"
+                  className="w-full min-w-0 text-right text-xs sm:text-sm text-slate-200 bg-transparent border-0 outline-none focus:outline-none p-0 placeholder:text-slate-500 font-mono-tabular"
+                />
               </div>
               <div className="text-xl sm:text-2xl font-bold text-teal-400 tracking-tight">
                 = {formatMoneyString(calcResult)} ₫
@@ -530,13 +655,22 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
               >
                 <Delete className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => handleCalcAppend('(')}
-                className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 transition-colors cursor-pointer"
-              >
-                (
-              </button>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleCalcAppend('(')}
+                  className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 transition-colors cursor-pointer"
+                >
+                  (
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCalcAppend(')')}
+                  className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 transition-colors cursor-pointer"
+                >
+                  )
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => handleCalcAppend('/')}
@@ -652,10 +786,10 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => handleCalcAppend(')')}
-                className="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 transition-colors cursor-pointer"
+                onClick={() => handleCalcAppend('.')}
+                className="py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 dark:active:bg-slate-600 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer text-sm font-bold"
               >
-                )
+                .
               </button>
               <button
                 type="button"

@@ -58,6 +58,19 @@ test('MoneyCalculatorInput: allowNegative preserves negative wallet & refund val
   assert.equal(computeEffectiveMoneyValue('-863', true, false)?.num, 0);
 });
 
+test('MoneyCalculatorInput: Calculator modal expression defaults to x1k and supports toggling x1k off', () => {
+  // Default x1k ON in calculator: adding plain numbers multiplies by 1,000
+  assert.equal(computeEffectiveMoneyValue('100 + 200', true, true)?.num, 300000);
+  assert.equal(computeEffectiveMoneyValue('1003 + 500', true, true)?.num, 1503000);
+  assert.equal(computeEffectiveMoneyValue('1,003,000 + 500', true, true)?.num, 1503000);
+  assert.equal(computeEffectiveMoneyValue('48.5 + 1.5', true, true)?.num, 50000);
+  assert.equal(computeEffectiveMoneyValue('1000 - 250', true, true)?.num, 750000);
+
+  // Toggling x1k OFF evaluates raw VND đồng without scaling
+  assert.equal(computeEffectiveMoneyValue('100 + 200', false, true)?.num, 300);
+  assert.equal(computeEffectiveMoneyValue('50000 + 250', false, true)?.num, 50250);
+});
+
 test('Privacy Mode: forceVisible=true returns raw formatted number for = Số tiền button', () => {
   setPrivacyMode(true);
   assert.equal(formatNumberForSheet(500000), '••••••');
