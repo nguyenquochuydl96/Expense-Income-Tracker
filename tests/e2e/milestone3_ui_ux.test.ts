@@ -363,13 +363,22 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(row3.includes('••••')).toBe(false);
   });
 
-  it('M3.18: ReconcileCheckTienView preserves wallet edits, prevents checkTienData clobbering, and Calculator defaults x1k', () => {
+  it('M3.18: ReconcileCheckTienView preserves wallet edits, prevents checkTienData clobbering, and MoneyCalculatorInput stays compact & unclipped', () => {
     const calcSrc = readProjectFile('src/components/MoneyCalculatorInput.tsx');
     expect(calcSrc.includes('calcAutoThousands')).toBe(true);
     expect(calcSrc.includes('computeEffectiveMoneyValue(calcExpr, calcAutoThousands, allowNegative)')).toBe(true);
     expect(calcSrc.includes('×1k {calcAutoThousands ?')).toBe(true);
-    expect(calcSrc.includes('pr-[7.75rem]')).toBe(true);
-    expect(calcSrc.includes('pr-[5.25rem]')).toBe(true);
+    expect(calcSrc.includes('pr-[5rem] sm:pr-[4.75rem]')).toBe(true);
+    expect(calcSrc.includes('pr-[5.5rem] sm:pr-[5rem]')).toBe(true);
+    expect(calcSrc.includes(',000 ₫')).toBe(false);
+
+    const addModalSrc = readProjectFile('src/components/AddTransactionModal.tsx');
+    expect(addModalSrc.includes('grid-cols-1 sm:grid-cols-2 gap-3')).toBe(true);
+    expect(addModalSrc.includes('grid-cols-1 sm:grid-cols-3')).toBe(false);
+
+    const editModalSrc = readProjectFile('src/components/EditTransactionModal.tsx');
+    expect(editModalSrc.includes('grid-cols-1 sm:grid-cols-2 gap-3')).toBe(true);
+    expect(editModalSrc.includes('grid-cols-1 sm:grid-cols-3')).toBe(false);
 
     const reconcileSrc = readProjectFile('src/components/ReconcileCheckTienView.tsx');
     expect(reconcileSrc.includes('SAVED_WALLETS_LOCAL_EDITED_KEY')).toBe(true);

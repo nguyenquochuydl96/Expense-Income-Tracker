@@ -627,9 +627,16 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Số tiền chuyển (₫) <span className="text-purple-600">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Số tiền chuyển (₫) <span className="text-purple-600">*</span>
+                  </label>
+                  {parsedAmount !== 0 && (
+                    <span className="text-[11px] font-mono-tabular font-semibold text-purple-700 dark:text-purple-300">
+                      = {formatNumberForSheet(parsedAmount, false, true)} ₫
+                    </span>
+                  )}
+                </div>
                 <MoneyCalculatorInput
                   value={amountStr}
                   onChange={(val) => setAmountStr(val)}
@@ -889,12 +896,19 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
           {/* Row 3: Amounts */}
           {sheetType === 'Expenses' ? (
-            /* Khi là Chi tiêu: Hiện 3 cột (Số tiền chi, BE Corp, Credit) */
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            /* Khi là Chi tiêu: Số tiền chi rộng toàn hàng trên, BE Corp & Credit 2 cột rộng rãi bên dưới */
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Số tiền chi (₫) <span className="text-rose-600">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Số tiền chi (₫) <span className="text-rose-600">*</span>
+                  </label>
+                  {parsedAmount !== 0 && (
+                    <span className="text-[11px] font-mono-tabular font-semibold text-rose-600 dark:text-rose-400">
+                      = {formatNumberForSheet(parsedAmount, false, true)} ₫
+                    </span>
+                  )}
+                </div>
                 <MoneyCalculatorInput
                   value={amountStr}
                   onChange={handleAmountChange}
@@ -906,80 +920,89 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1">
-                    <span>BE Corp</span>
-                    <span className="text-[10px] text-amber-600/80 dark:text-amber-400/70 font-normal">
-                      (→ tự điền chi)
-                    </span>
-                  </label>
-                  {parsedAmount !== 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBeCorpStr(
-                          parsedBeCorp === parsedAmount
-                            ? ''
-                            : formatNumberForSheet(parsedAmount, false, true)
-                        )
-                      }
-                      className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline font-medium"
-                    >
-                      {parsedBeCorp === parsedAmount ? 'Xóa' : '= Số tiền'}
-                    </button>
-                  )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1 min-w-0">
+                      <span className="shrink-0">BE Corp</span>
+                      <span className="text-[10px] text-amber-600/80 dark:text-amber-400/70 font-normal truncate">
+                        (→ tự điền chi)
+                      </span>
+                    </label>
+                    {parsedAmount !== 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBeCorpStr(
+                            parsedBeCorp === parsedAmount
+                              ? ''
+                              : formatNumberForSheet(parsedAmount, false, true)
+                          )
+                        }
+                        className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline font-medium shrink-0"
+                      >
+                        {parsedBeCorp === parsedAmount ? 'Xóa' : '= Số tiền'}
+                      </button>
+                    )}
+                  </div>
+                  <MoneyCalculatorInput
+                    value={beCorpStr}
+                    onChange={handleBeCorpChange}
+                    placeholder="Để trống nếu không"
+                    theme="amber"
+                    size="md"
+                    allowNegative={true}
+                  />
                 </div>
-                <MoneyCalculatorInput
-                  value={beCorpStr}
-                  onChange={handleBeCorpChange}
-                  placeholder="Để trống nếu không"
-                  theme="amber"
-                  size="md"
-                  allowNegative={true}
-                />
-              </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1">
-                    <span>Quẹt thẻ Credit</span>
-                    <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/70 font-normal">
-                      (→ tự điền chi)
-                    </span>
-                  </label>
-                  {parsedAmount !== 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCreditStr(
-                          parsedCredit === parsedAmount
-                            ? ''
-                            : formatNumberForSheet(parsedAmount, false, true)
-                        )
-                      }
-                      className="text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline font-medium"
-                    >
-                      {parsedCredit === parsedAmount ? 'Xóa' : '= Số tiền'}
-                    </button>
-                  )}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1 min-w-0">
+                      <span className="shrink-0">Quẹt thẻ Credit</span>
+                      <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/70 font-normal truncate">
+                        (→ tự điền chi)
+                      </span>
+                    </label>
+                    {parsedAmount !== 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCreditStr(
+                            parsedCredit === parsedAmount
+                              ? ''
+                              : formatNumberForSheet(parsedAmount, false, true)
+                          )
+                        }
+                        className="text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline font-medium shrink-0"
+                      >
+                        {parsedCredit === parsedAmount ? 'Xóa' : '= Số tiền'}
+                      </button>
+                    )}
+                  </div>
+                  <MoneyCalculatorInput
+                    value={creditStr}
+                    onChange={handleCreditChange}
+                    placeholder="Để trống nếu không"
+                    theme="indigo"
+                    size="md"
+                    allowNegative={true}
+                  />
                 </div>
-                <MoneyCalculatorInput
-                  value={creditStr}
-                  onChange={handleCreditChange}
-                  placeholder="Để trống nếu không"
-                  theme="indigo"
-                  size="md"
-                  allowNegative={true}
-                />
               </div>
             </div>
           ) : (
             /* Khi là Thu nhập: CHỈ CẦN 1 Ô SỐ TIỀN THU NHẬP (ẨN HOÀN TOÀN BE CORP VÀ CREDIT) */
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Số tiền thu nhập (₫) <span className="text-emerald-600">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Số tiền thu nhập (₫) <span className="text-emerald-600">*</span>
+                </label>
+                {parsedAmount !== 0 && (
+                  <span className="text-[11px] font-mono-tabular font-semibold text-emerald-700 dark:text-emerald-400">
+                    = {formatNumberForSheet(parsedAmount, false, true)} ₫
+                  </span>
+                )}
+              </div>
               <MoneyCalculatorInput
                 value={amountStr}
                 onChange={(val) => setAmountStr(val)}

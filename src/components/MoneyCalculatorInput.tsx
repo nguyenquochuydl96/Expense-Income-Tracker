@@ -450,22 +450,10 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     lg: 'w-4 h-4',
   }[size];
 
-  const showThousandsSuffix =
-    !isPrivate &&
-    isAutoThousands &&
-    !hasExplicitUnit(text) &&
-    !hasThousandSeparator(text) &&
-    !isExpression(text.trim().replace(/^-/, '')) &&
-    text.trim() !== '' &&
-    text.trim() !== '-';
-
-  const prClass = showThousandsSuffix
-    ? size === 'xs' || size === 'sm'
-      ? 'pr-[7.75rem] sm:pr-[7.25rem]'
-      : 'pr-[8.5rem] sm:pr-[8rem]'
-    : size === 'xs' || size === 'sm'
-    ? 'pr-[5.25rem] sm:pr-[4.75rem]'
-    : 'pr-[5.75rem] sm:pr-[5.25rem]';
+  const prClass =
+    size === 'xs' || size === 'sm'
+      ? 'pr-[5rem] sm:pr-[4.75rem]'
+      : 'pr-[5.5rem] sm:pr-[5rem]';
 
   return (
     <div className={`relative inline-block w-full ${className}`}>
@@ -489,15 +477,8 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
           className={`w-full ${prClass} rounded-lg border bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700 transition-colors focus:outline-none focus:ring-1 ${styleTheme.border} ${sizeClasses} ${inputClassName}`}
         />
 
-        {/* Right-aligned action buttons and x1k suffix */}
-        <div className="absolute right-1.5 flex items-center gap-1.5 sm:gap-1">
-          {/* Faint ,000 d suffix */}
-          {showThousandsSuffix && (
-            <span className="text-[11px] font-mono-tabular font-medium text-slate-400 dark:text-slate-500 select-none pointer-events-none pr-0.5">
-              ,000 ₫
-            </span>
-          )}
-
+        {/* Right-aligned action buttons */}
+        <div className="absolute right-1.5 flex items-center gap-1">
           {/* Quick toggle x1k button */}
           <button
             type="button"

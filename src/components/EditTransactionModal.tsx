@@ -334,12 +334,19 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
           </div>
 
           {/* Row 4: Amount, BE Corp, Credit */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <DollarSign className="w-3.5 h-3.5 text-slate-400" />
-                <span>Số tiền (₫) *</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                  <DollarSign className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Số tiền (₫) *</span>
+                </label>
+                {parsedAmount !== 0 && (
+                  <span className="text-[11px] font-mono-tabular font-semibold text-slate-600 dark:text-slate-300">
+                    = {formatNumberForSheet(parsedAmount, false, true)} ₫
+                  </span>
+                )}
+              </div>
               <MoneyCalculatorInput
                 value={amountStr}
                 onChange={handleAmountChange}
@@ -353,12 +360,12 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             </div>
 
             {sheetType === 'Expenses' ? (
-              <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1">
-                      <span>BE Corp</span>
-                      <span className="text-[10px] text-amber-600/80 dark:text-amber-400/70 font-normal">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1 min-w-0">
+                      <span className="shrink-0">BE Corp</span>
+                      <span className="text-[10px] text-amber-600/80 dark:text-amber-400/70 font-normal truncate">
                         (→ tự điền chi)
                       </span>
                     </label>
@@ -372,7 +379,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                               : formatNumberForSheet(parsedAmount, false, true)
                           )
                         }
-                        className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline font-medium"
+                        className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline font-medium shrink-0"
                       >
                         {parsedBeCorp === parsedAmount ? 'Xóa' : '= Số tiền'}
                       </button>
@@ -390,11 +397,11 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1">
-                      <CreditCard className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>Quẹt thẻ Credit</span>
-                      <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/70 font-normal">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1 min-w-0">
+                      <CreditCard className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                      <span className="shrink-0">Quẹt thẻ Credit</span>
+                      <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/70 font-normal truncate">
                         (→ tự điền chi)
                       </span>
                     </label>
@@ -408,7 +415,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                               : formatNumberForSheet(parsedAmount, false, true)
                           )
                         }
-                        className="text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline font-medium"
+                        className="text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline font-medium shrink-0"
                       >
                         {parsedCredit === parsedAmount ? 'Xóa' : '= Số tiền'}
                       </button>
@@ -424,10 +431,10 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                     inputClassName="text-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/30 dark:text-indigo-200"
                   />
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="sm:col-span-2">
-                <span className="text-[11px] text-slate-400 block pt-6">
+              <div>
+                <span className="text-[11px] text-slate-400 block">
                   Thu nhập sẽ tự động cộng vào tổng Income của tháng tương ứng.
                 </span>
               </div>
