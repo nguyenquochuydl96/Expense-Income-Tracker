@@ -12,6 +12,16 @@ export function isPrivacyActive(): boolean {
   return globalPrivacyMode;
 }
 
+/**
+ * Formats a VND amount without exposing its digits while Privacy Mode is active.
+ * `forceSign` retains the accounting direction without revealing the balance.
+ */
+export function formatMaskedCurrency(amount: number, forceSign = false): string {
+  if (amount < 0) return '-•••••• ₫';
+  if (forceSign && amount > 0) return '+•••••• ₫';
+  return '•••••• ₫';
+}
+
 export function setPrivacyMode(enabled: boolean) {
   if (globalPrivacyMode !== enabled) {
     globalPrivacyMode = enabled;

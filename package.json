@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:unit": "node tests/run_unit_tests.js",
     "test": "node tests/e2e/master_runner.js",
     "test:e2e:master": "node tests/e2e/master_runner.js"
   },

@@ -11,10 +11,13 @@ import {
   Building2,
 } from 'lucide-react';
 import { TransactionRecord } from '../types/finance';
-import { formatCurrency, formatNumberForSheet } from '../utils/csvParser';
+import {
+  formatCurrency as formatCurrencyRaw,
+  formatNumberForSheet as formatNumberForSheetRaw,
+} from '../utils/csvParser';
 import { getBillingCycleRange, isBudgetTransferRecord } from '../utils/cycleUtils';
 import { PigIcon, SiameseCatIcon } from '../utils/categoryIcons';
-import { usePrivacyMode } from '../utils/privacyService';
+import { formatMaskedCurrency, usePrivacyMode } from '../utils/privacyService';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface MonthlyReportCardModalProps {
@@ -31,6 +34,13 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
   allRecords,
 }) => {
   const { isPrivate } = usePrivacyMode();
+  const renderMoney = (amount: number, forceSign = false) =>
+    isPrivate ? formatMaskedCurrency(amount, forceSign) : formatCurrencyRaw(amount, forceSign);
+  const renderNumber = (amount: number) =>
+    isPrivate ? '••••••' : formatNumberForSheetRaw(amount);
+  // Keep every existing report, clipboard, and canvas amount on the same privacy-aware path.
+  const formatCurrency = renderMoney;
+  const formatNumberForSheet = renderNumber;
   const [copied, setCopied] = useState<boolean>(false);
   const [isGeneratingImg, setIsGeneratingImg] = useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<'cover' | 'insights'>('cover');

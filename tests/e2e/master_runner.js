@@ -79,7 +79,7 @@ const SUITE_GROUPS = [
         id: 'M3-UIUX',
         name: 'Theme Tokens, Contrast, Mobile Safe Areas & A11y',
         file: 'milestone3_ui_ux.test.js',
-        expectedCount: 15,
+        expectedCount: 18,
       },
     ],
   },
@@ -167,6 +167,7 @@ async function main() {
   let grandTotalPassed = 0;
   let grandTotalFailed = 0;
   const failureDetails = [];
+  const countMismatchDetails = [];
   const groupResults = [];
 
   for (const group of SUITE_GROUPS) {
@@ -222,6 +223,19 @@ async function main() {
         }
       }
 
+      const countMatches = fileTests === suiteDef.expectedCount;
+      if (!countMatches) {
+        countMismatchDetails.push({
+          id: suiteDef.id,
+          file: suiteDef.file,
+          expected: suiteDef.expectedCount,
+          actual: fileTests,
+        });
+        console.error(
+          `${c.red}✗ ${suiteDef.id} test-count mismatch: expected ${suiteDef.expectedCount}, ran ${fileTests}.${c.reset}`
+        );
+      }
+
       suiteRows.push({
         id: suiteDef.id,
         name: suiteDef.name,
@@ -229,7 +243,7 @@ async function main() {
         passed: filePassed,
         failed: fileFailed,
         durationMs: suiteDuration,
-        status: fileFailed === 0 ? 'PASS' : 'FAIL',
+        status: fileFailed === 0 && countMatches ? 'PASS' : 'FAIL',
       });
     }
 
@@ -249,16 +263,21 @@ async function main() {
 
   const masterDuration = Date.now() - masterStartTime;
 
-  // 5. Print Failures if any
-  if (failureDetails.length > 0) {
+  // 5. Print Failures and suite-count contract violations
+  if (failureDetails.length > 0 || countMismatchDetails.length > 0) {
     console.log(`\n${c.bold}${c.red}========================================================================================${c.reset}`);
-    console.log(`${c.bold}${c.red}   FAILURE DETAILS (${failureDetails.length})   ${c.reset}`);
+    console.log(`${c.bold}${c.red}   FAILURE DETAILS (${failureDetails.length + countMismatchDetails.length})   ${c.reset}`);
     console.log(`${c.bold}${c.red}========================================================================================${c.reset}\n`);
 
     for (let i = 0; i < failureDetails.length; i++) {
       const f = failureDetails[i];
       console.log(`${c.red}[${i + 1}] ${f.suiteName} > ${f.testName}${c.reset}`);
       console.log(`${c.yellow}${f.error?.stack || f.error?.message || f.error}${c.reset}\n`);
+    }
+    for (const mismatch of countMismatchDetails) {
+      console.log(
+        `${c.red}[COUNT] ${mismatch.id} (${mismatch.file}): expected ${mismatch.expected}, ran ${mismatch.actual}${c.reset}`
+      );
     }
   }
 
@@ -279,7 +298,7 @@ async function main() {
       const rateStr = ((s.passed / (s.total || 1)) * 100).toFixed(1) + '%';
       const ratePad = rateStr.padStart(9, ' ');
       const timeStr = `${s.durationMs}ms`.padStart(6, ' ');
-      const statusStr = s.failed === 0 ? `${c.green}PASS${c.reset}  ` : `${c.red}FAIL${c.reset}  `;
+      const statusStr = s.status === 'PASS' ? `${c.green}PASS${c.reset}  ` : `${c.red}FAIL${c.reset}  `;
 
       console.log(`| ${idPad} | ${namePad} | ${totalPad} | ${passPad} | ${failPad} | ${ratePad} | ${timeStr} | ${statusStr} |`);
     }
@@ -288,7 +307,7 @@ async function main() {
 
   const grandRate = ((grandTotalPassed / (grandTotalTests || 1)) * 100).toFixed(1) + '%';
   const totalStatus =
-    grandTotalFailed === 0
+    grandTotalFailed === 0 && countMismatchDetails.length === 0
       ? `${c.green}${c.bold}ALL PASSED (100%)${c.reset}`
       : `${c.red}${c.bold}FAILURES DETECTED${c.reset}`;
 
@@ -300,11 +319,10 @@ async function main() {
   console.log(`${c.bold}Total Execution:${c.reset}   ${masterDuration} ms`);
   console.log(`${c.bold}Final Gate Result:${c.reset} ${totalStatus}\n`);
 
-  if (grandTotalFailed > 0) {
+  if (grandTotalFailed > 0 || countMismatchDetails.length > 0) {
     process.exit(1);
-  } else {
-    process.exit(0);
   }
+  process.exit(0);
 }
 
 main().catch((err) => {

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/csvParser';
 import { CategoryBadge } from '../utils/categoryIcons';
-import { usePrivacyMode } from '../utils/privacyService';
+import { formatMaskedCurrency, usePrivacyMode } from '../utils/privacyService';
 
 export interface DailyCategoryStat {
   category: string;
@@ -54,6 +54,8 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
 }) => {
   const { isPrivate: hookIsPrivate } = usePrivacyMode();
   const _effectiveIsPrivate = propIsPrivate !== undefined ? propIsPrivate : hookIsPrivate;
+  const renderMoney = (amount: number, forceSign = false) =>
+    _effectiveIsPrivate ? formatMaskedCurrency(amount, forceSign) : formatCurrency(amount, forceSign);
   // State: Danh sách danh mục được chọn làm "Hằng ngày"
   const [livingCategories, setLivingCategories] = useState<string[]>(() => {
     try {
@@ -364,13 +366,13 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">Đã chốt sổ kỳ này</span>
                 ) : (
                   <>
-                    {formatCurrency(summary.safeDailyAllowance)}
+                    {renderMoney(summary.safeDailyAllowance)}
                     <span className="text-xs font-semibold text-teal-600 dark:text-teal-400"> /ngày</span>
                   </>
                 )}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
-                <span>Ngân sách còn: {formatCurrency(summary.totalRemaining)}</span>
+                <span>Ngân sách còn: {renderMoney(summary.totalRemaining)}</span>
                 <span className="text-[10px] text-slate-400">cả nhà</span>
               </div>
             </div>
@@ -387,7 +389,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                 </span>
               </div>
               <div className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 font-mono-tabular tracking-tight my-0.5">
-                {formatCurrency(summary.burnRateDaily)}
+                {renderMoney(summary.burnRateDaily)}
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400"> /ngày</span>
               </div>
               <div className="text-[11px] pt-1 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
@@ -395,23 +397,23 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   summary.totalRemaining >= 0 ? (
                     <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                      <span>Trong định mức ngân sách (+{formatCurrency(summary.totalRemaining)})</span>
+                      <span>Trong định mức ngân sách (+{renderMoney(summary.totalRemaining)})</span>
                     </span>
                   ) : (
                     <span className="text-rose-700 dark:text-rose-400 font-semibold flex items-center gap-1">
                       <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                      <span>Vượt ngân sách kỳ ({formatCurrency(Math.abs(summary.totalRemaining))})</span>
+                      <span>Vượt ngân sách kỳ ({renderMoney(Math.abs(summary.totalRemaining))})</span>
                     </span>
                   )
                 ) : summary.isPacingSafe ? (
                   <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                    <span>Dưới hạn mức an toàn ({formatCurrency(Math.abs(summary.diff))})</span>
+                    <span>Dưới hạn mức an toàn ({renderMoney(Math.abs(summary.diff))})</span>
                   </span>
                 ) : (
                   <span className="text-rose-700 dark:text-rose-400 font-semibold flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                    <span>Vượt nhịp độ an toàn ({formatCurrency(Math.abs(summary.diff))})</span>
+                    <span>Vượt nhịp độ an toàn ({renderMoney(Math.abs(summary.diff))})</span>
                   </span>
                 )}
               </div>
@@ -436,8 +438,8 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono-tabular">
-                  <span>Đã chi: {formatCurrency(summary.totalSpent)}</span>
-                  <span>Tổng quỹ: {formatCurrency(summary.totalBudget)}</span>
+                  <span>Đã chi: {renderMoney(summary.totalSpent)}</span>
+                  <span>Tổng quỹ: {renderMoney(summary.totalBudget)}</span>
                 </div>
               </div>
               <div className="text-[10px] text-slate-400 dark:text-slate-500 text-right">
@@ -539,19 +541,19 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   statusBadge = {
                     type: 'danger',
                     label: 'Đã bội chi',
-                    runwayText: `Âm ${formatCurrency(Math.abs(item.remaining))}`,
+                    runwayText: `Âm ${renderMoney(Math.abs(item.remaining))}`,
                   };
                 } else if (dateMetrics.isPast) {
                   statusBadge = {
                     type: 'safe',
                     label: 'Tháng đã kết thúc',
-                    runwayText: `Còn dư: +${formatCurrency(item.remaining)}`,
+                    runwayText: `Còn dư: +${renderMoney(item.remaining)}`,
                   };
                 } else if (dateMetrics.isFuture) {
                   statusBadge = {
                     type: 'unspent',
                     label: 'Chưa bắt đầu',
-                    runwayText: `Ngân sách: ${formatCurrency(item.effectiveBudget)}`,
+                    runwayText: `Ngân sách: ${renderMoney(item.effectiveBudget)}`,
                   };
                 } else if (burnRate <= 0) {
                   statusBadge = {
@@ -571,7 +573,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   statusBadge = {
                     type: 'safe',
                     label: 'An toàn đến cuối tháng',
-                    runwayText: `Thặng dư dự kiến: +${formatCurrency(
+                    runwayText: `Thặng dư dự kiến: +${renderMoney(
                       Math.max(0, item.remaining - burnRate * remainingDays)
                     )}`,
                   };
@@ -617,21 +619,21 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                               item.remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'
                             }`}
                           >
-                            {formatCurrency(item.remaining)}
+                            {renderMoney(item.remaining)}
                           </span>
                         </div>
                         {!dateMetrics.isPast && (
                           <div className="flex items-baseline justify-between">
                             <span className="text-[11px] text-teal-700 dark:text-teal-300 font-semibold">Tiêu tối đa:</span>
                             <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
-                              {formatCurrency(safeDaily)}
+                              {renderMoney(safeDaily)}
                               <span className="text-[10px] font-normal">/ngày</span>
                             </span>
                           </div>
                         )}
                         <div className="flex items-baseline justify-between text-slate-500 dark:text-slate-300 text-[10px] font-medium">
                           <span>Tốc độ đã qua:</span>
-                          <span className="text-slate-700 dark:text-slate-200 font-semibold">{formatCurrency(burnRate)}/ngày</span>
+                          <span className="text-slate-700 dark:text-slate-200 font-semibold">{renderMoney(burnRate)}/ngày</span>
                         </div>
                       </div>
                     </div>
@@ -683,7 +685,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                         <span className="text-emerald-700 dark:text-emerald-400 font-bold">Đã chi trả</span>
                       ) : (
                         <span className={item.remaining < 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-600 dark:text-slate-300'}>
-                          Còn {formatCurrency(item.remaining)}
+                          Còn {renderMoney(item.remaining)}
                         </span>
                       )}
                     </button>
@@ -701,21 +703,21 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
               <span className="text-teal-800 dark:text-teal-200 font-semibold">🏁 Kết quả kỳ:</span>
               <span className="font-bold text-slate-700 dark:text-slate-200 text-sm">
                 {summary.totalRemaining >= 0
-                  ? `Dư ${formatCurrency(summary.totalRemaining)}`
-                  : `Bội chi ${formatCurrency(Math.abs(summary.totalRemaining))}`}
+                  ? `Dư ${renderMoney(summary.totalRemaining)}`
+                  : `Bội chi ${renderMoney(Math.abs(summary.totalRemaining))}`}
               </span>
               <span className="text-slate-500 dark:text-slate-400 font-sans text-[11px]">
-                (Đã chi {formatCurrency(summary.totalSpent)} / {formatCurrency(summary.totalBudget)})
+                (Đã chi {renderMoney(summary.totalSpent)} / {renderMoney(summary.totalBudget)})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-2">
               <span className="text-teal-800 dark:text-teal-200 font-semibold">⚡ Hạn mức hôm nay:</span>
               <span className="font-black text-teal-700 dark:text-teal-300 text-sm">
-                {formatCurrency(summary.safeDailyAllowance)} / ngày
+                {renderMoney(summary.safeDailyAllowance)} / ngày
               </span>
               <span className="text-slate-500 dark:text-slate-400 font-sans text-[11px]">
-                (Còn lại {formatCurrency(summary.totalRemaining)} cho {dailyItems.length} quỹ thường nhật)
+                (Còn lại {renderMoney(summary.totalRemaining)} cho {dailyItems.length} quỹ thường nhật)
               </span>
             </div>
           )}
@@ -799,7 +801,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                       <CategoryBadge category={item.category} />
                     </div>
                     <span className="text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
-                      Ngân sách: {formatCurrency(item.effectiveBudget)}
+                      Ngân sách: {renderMoney(item.effectiveBudget)}
                     </span>
                   </label>
                 );

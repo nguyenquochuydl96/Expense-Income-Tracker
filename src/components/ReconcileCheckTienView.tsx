@@ -22,11 +22,14 @@ import { CheckTienSheetData, TransactionRecord } from '../types/finance';
 import {
   formatCurrency,
   formatNumberForSheet,
-  getTodayIsoDate,
-  isoToSheetDate,
   parseSheetNumber,
 } from '../utils/csvParser';
 import { getBillingCycleRange, isBudgetTransferRecord } from '../utils/cycleUtils';
+import {
+  calculateReconcileCycleLedgerTotals,
+  createReconcileDiscrepancyDraft,
+  getReconcileCycleKey,
+} from '../utils/reconcileUtils';
 import { NewTransactionPayload } from './AddTransactionModal';
 import { MoneyCalculatorInput } from './MoneyCalculatorInput';
 import { evaluateMoneyExpression } from '../utils/mathExpression';
@@ -61,6 +64,7 @@ const SAVED_WALLETS_LOCAL_EDITED_KEY = 'heomeo_wallets_local_edited_v1';
 const SAVED_CHECK_TIEN_SHEET_SIG_KEY = 'heomeo_check_tien_sheet_sig_v1';
 const SAVED_BE_SUBSIDY_KEY = 'heomeo_be_subsidy_quota_v1';
 const SAVED_OPENING_BALANCE_KEY = 'heomeo_reconcile_opening_balance_v1';
+const SAVED_OPENING_BALANCES_BY_CYCLE_KEY = 'heomeo_reconcile_opening_balances_by_cycle_v1';
 const SAVED_RECONCILE_UI_STATE_KEY = 'heomeo_reconcile_ui_state_v1';
 const DEFAULT_BE_SUBSIDY = 2500000;
 
@@ -173,28 +177,6 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       }
     };
   }, []);
-
-  // ═══════ SỐ DƯ ĐẦU KỲ (OPENING BALANCE) ═══════
-  const [openingBalance, setOpeningBalance] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(SAVED_OPENING_BALANCE_KEY);
-      if (saved !== null) {
-        const parsed = Number(saved);
-        return Number.isFinite(parsed) ? parsed : 0;
-      }
-    } catch {
-      // ignore
-    }
-    return 0;
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SAVED_OPENING_BALANCE_KEY, String(openingBalance));
-    } catch {
-      // ignore
-    }
-  }, [openingBalance]);
 
   // ═══════ WALLET FUNDS: 4 FIXED FIELDS FOR HEO & 4 FOR MÈO ═══════
   const [wallets, setWallets] = useState<HeoMeoWallets>(() => {
@@ -447,67 +429,91 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [activeSubTab, cyclePreset, cycleStart, cycleEnd]);
 
-  // ═══════ TÍNH TOÁN THEO CHU KỲ (INCOME − EXPENSE + CREDIT) ═══════
-  const cycleReconcileStats = useMemo(() => {
-    const startBound = cycleStart <= cycleEnd ? cycleStart : cycleEnd;
-    const endBound = cycleStart <= cycleEnd ? cycleEnd : cycleStart;
+  // ═══════ SỐ DƯ ĐẦU KỲ (OPENING BALANCE) THEO TỪNG CHU KỲ ═══════
+  const reconcileCycleKey = useMemo(
+    () => getReconcileCycleKey(cycleStart, cycleEnd),
+    [cycleStart, cycleEnd]
+  );
+  const [openingBalancesByCycle, setOpeningBalancesByCycle] = useState<Record<string, number>>(() => {
+    try {
+      const saved = localStorage.getItem(SAVED_OPENING_BALANCES_BY_CYCLE_KEY);
+      if (!saved) return {};
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      return Object.fromEntries(
+        Object.entries(parsed).filter(([, value]) => Number.isFinite(Number(value)))
+      ) as Record<string, number>;
+    } catch {
+      return {};
+    }
+  });
+  const [legacyOpeningBalance] = useState<number | null>(() => {
+    try {
+      const saved = localStorage.getItem(SAVED_OPENING_BALANCE_KEY);
+      const parsed = saved === null ? NaN : Number(saved);
+      return Number.isFinite(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const legacyOpeningBalanceConsumedRef = useRef(false);
+  const [openingBalance, setOpeningBalance] = useState<number>(0);
 
-    // 1. Income within cycle
-    const incomeRows = allRecords.filter(
-      (r) => r.sheetType === 'Income' && r.isoDate >= startBound && r.isoDate <= endBound
-    );
-    let cycleIncome = incomeRows.reduce((s, r) => s + r.amount, 0);
-    let effectiveIncomeCount = incomeRows.length;
-
-    // Fallback: Only when using preset cycle (not custom range) and no income in date bounds
-    if (cycleIncome === 0 && cyclePreset !== 'custom' && selectedMonth !== 'ALL') {
-      const monthIncomeRows = allRecords.filter(
-        (r) => r.sheetType === 'Income' && r.monthKey === selectedMonth
-      );
-      if (monthIncomeRows.length > 0) {
-        cycleIncome = monthIncomeRows.reduce((s, r) => s + r.amount, 0);
-        effectiveIncomeCount = monthIncomeRows.length;
-      }
+  useEffect(() => {
+    if (Object.prototype.hasOwnProperty.call(openingBalancesByCycle, reconcileCycleKey)) {
+      setOpeningBalance(openingBalancesByCycle[reconcileCycleKey]);
+      return;
     }
 
-    // 2. Expense within cycle (exclude internal budget transfer records)
-    const expenseRows = allRecords.filter(
-      (r) =>
-        r.sheetType === 'Expenses' &&
-        !isBudgetTransferRecord(r) &&
-        r.isoDate >= startBound &&
-        r.isoDate <= endBound
-    );
-    const cycleExpense = expenseRows.reduce((s, r) => s + r.amount, 0);
+    // One-time migration: retain the legacy value and assign it only to the first cycle opened.
+    if (
+      !legacyOpeningBalanceConsumedRef.current &&
+      legacyOpeningBalance !== null &&
+      Object.keys(openingBalancesByCycle).length === 0
+    ) {
+      legacyOpeningBalanceConsumedRef.current = true;
+      setOpeningBalancesByCycle((prev) => ({ ...prev, [reconcileCycleKey]: legacyOpeningBalance }));
+      setOpeningBalance(legacyOpeningBalance);
+      return;
+    }
 
-    // 3. Credit swiped / refunded within cycle (r.credit !== 0 includes card refunds)
-    const creditRows = allRecords.filter(
-      (r) =>
-        r.sheetType === 'Expenses' &&
-        !isBudgetTransferRecord(r) &&
-        r.credit !== 0 &&
-        r.isoDate >= startBound &&
-        r.isoDate <= endBound
-    );
-    const cycleCredit = creditRows.reduce((s, r) => s + r.credit, 0);
+    setOpeningBalance(0);
+  }, [reconcileCycleKey, openingBalancesByCycle, legacyOpeningBalance]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_OPENING_BALANCES_BY_CYCLE_KEY, JSON.stringify(openingBalancesByCycle));
+    } catch {
+      // ignore
+    }
+  }, [openingBalancesByCycle]);
+
+  const handleOpeningBalanceChange = (nextValue: number) => {
+    const safeValue = Number.isFinite(nextValue) ? nextValue : 0;
+    setOpeningBalance(safeValue);
+    setOpeningBalancesByCycle((prev) => ({ ...prev, [reconcileCycleKey]: safeValue }));
+  };
+
+  // ═══════ TÍNH TOÁN THEO CHU KỲ (INCOME − EXPENSE + CREDIT) ═══════
+  const cycleReconcileStats = useMemo(() => {
+    const ledgerTotals = calculateReconcileCycleLedgerTotals(allRecords, cycleStart, cycleEnd);
 
     // Theoretical remaining = Opening Balance + Income - Expense + Credit
-    const theoreticalRemaining = openingBalance + cycleIncome - cycleExpense + cycleCredit;
+    const theoreticalRemaining =
+      openingBalance +
+      ledgerTotals.cycleIncome -
+      ledgerTotals.cycleExpense +
+      ledgerTotals.cycleCredit;
 
     // Discrepancy = Actual money - Theoretical book money
     const discrepancy = totalRealMoney - theoreticalRemaining;
 
     return {
-      cycleIncome,
-      incomeCount: effectiveIncomeCount,
-      cycleExpense,
-      expenseCount: expenseRows.length,
-      cycleCredit,
-      creditCount: creditRows.length,
+      ...ledgerTotals,
       theoreticalRemaining,
       discrepancy,
     };
-  }, [allRecords, cycleStart, cycleEnd, cyclePreset, selectedMonth, totalRealMoney, openingBalance]);
+  }, [allRecords, cycleStart, cycleEnd, totalRealMoney, openingBalance]);
 
   // ═══════ BE CORP SUBSIDY TRACKER (2.5M / THÁNG) ═══════
   const [beSubsidyQuota, setBeSubsidyQuota] = useState<number>(() => {
@@ -605,31 +611,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return { items, totalCredit, avgPerTransaction };
   }, [allRecords, creditStartDate, creditEndDate]);
 
-  // Record discrepancy to sheet
+  // Opens an editable adjustment draft dated within the selected reconciliation cycle.
   const handleRecordDiscrepancy = () => {
-    const missingAmount = Math.abs(Math.round(cycleReconcileStats.discrepancy));
-    if (missingAmount === 0) return;
-
-    const todayIso = getTodayIsoDate();
-    if (cycleReconcileStats.discrepancy < 0) {
-      onOpenAddWithPreset({
-        sheetType: 'Expenses',
-        isoDate: todayIso,
-        purchaseDate: isoToSheetDate(todayIso),
-        category: 'Khác',
-        purchaseItem: 'Thất lạc chưa nhớ / Lệch tiền (Check tiền)',
-        amount: missingAmount,
-      });
-    } else {
-      onOpenAddWithPreset({
-        sheetType: 'Expenses',
-        isoDate: todayIso,
-        purchaseDate: isoToSheetDate(todayIso),
-        category: 'Khác',
-        purchaseItem: 'Bù lệch tiền dư (Check tiền)',
-        amount: -missingAmount,
-      });
-    }
+    const draft = createReconcileDiscrepancyDraft(cycleReconcileStats.discrepancy, cycleEnd);
+    if (!draft) return;
+    onOpenAddWithPreset({ sheetType: 'Expenses', ...draft });
   };
 
   const WALLET_FIELDS: { key: keyof WalletCategory; label: string; icon: any; color: string; desc: string }[] = [
@@ -881,7 +867,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                         {openingBalance !== 0 && (
                           <button
                             type="button"
-                            onClick={() => setOpeningBalance(0)}
+                            onClick={() => handleOpeningBalanceChange(0)}
                             className="text-[10px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
                             title="Đặt số dư đầu kỳ về 0"
                           >
@@ -895,7 +881,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     </div>
                     <MoneyCalculatorInput
                       value={openingBalance === 0 ? '' : formatNumberForSheet(openingBalance, false, true)}
-                      onChange={(_str, num) => setOpeningBalance(num)}
+                      onChange={(_str, num) => handleOpeningBalanceChange(num)}
                       placeholder="0 ₫"
                       size="sm"
                       theme="teal"
