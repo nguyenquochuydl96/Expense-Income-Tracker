@@ -53,11 +53,16 @@ interface ReconcileCheckTienViewProps {
   onOpenAddWithPreset: (preset: Partial<NewTransactionPayload>) => void;
   checkTienData?: CheckTienSheetData | null;
   onEditTransaction?: (tx: TransactionRecord) => void;
-  onSyncWalletsToSheet?: (wallets: HeoMeoWallets) => Promise<void> | void;
+  onSyncWalletsToSheet?: (
+    wallets: HeoMeoWallets,
+    walletPatch?: Partial<{ heo: Partial<WalletCategory>; meo: Partial<WalletCategory> }>
+  ) => Promise<void> | void;
   onShowToast?: (type: 'success' | 'warning' | 'error', message: string) => void;
 }
 
 type ReconcileSubTab = 'reconcile' | 'accounts' | 'becorp' | 'credit';
+type WalletPatch = Partial<{ heo: Partial<WalletCategory>; meo: Partial<WalletCategory> }>;
+type WalletSyncRequest = { wallets: HeoMeoWallets; walletPatch?: WalletPatch };
 
 const SAVED_WALLETS_KEY = 'heomeo_wallets_v3';
 const SAVED_WALLETS_LOCAL_EDITED_KEY = 'heomeo_wallets_local_edited_v1';
@@ -154,7 +159,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return formatCurrency(amount, forceSign);
   };
   const walletSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingWalletSyncRef = useRef<HeoMeoWallets | null>(null);
+  const pendingWalletSyncRef = useRef<WalletSyncRequest | null>(null);
   const onSyncWalletsToSheetRef = useRef(onSyncWalletsToSheet);
   onSyncWalletsToSheetRef.current = onSyncWalletsToSheet;
   const onShowToastRef = useRef(onShowToast);
@@ -171,7 +176,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       const syncFn = onSyncWalletsToSheetRef.current;
       if (pending && syncFn) {
         pendingWalletSyncRef.current = null;
-        Promise.resolve(syncFn(pending)).catch((err: any) => {
+        Promise.resolve(syncFn(pending.wallets, pending.walletPatch)).catch((err: any) => {
           console.warn('Could not flush Check tiền wallets on unmount:', err);
         });
       }
@@ -259,7 +264,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [sheetWalletsInfo]);
 
-  const persistAndQueueSync = (next: HeoMeoWallets, immediateSync = false) => {
+  const persistAndQueueSync = (
+    next: HeoMeoWallets,
+    walletPatch: WalletPatch,
+    immediateSync = false
+  ) => {
     try {
       localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(next));
       localStorage.setItem(SAVED_WALLETS_LOCAL_EDITED_KEY, '1');
@@ -270,39 +279,42 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       // ignore
     }
 
-    if (onSyncWalletsToSheetRef.current) {
-      if (walletSyncTimerRef.current) {
-        clearTimeout(walletSyncTimerRef.current);
-        walletSyncTimerRef.current = null;
-      }
-      if (immediateSync) {
-        pendingWalletSyncRef.current = null;
-        Promise.resolve(onSyncWalletsToSheetRef.current(next)).catch((err: any) => {
-          console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
-          const errMsg = err?.message || 'Không thể kết nối Google Sheet';
-          onShowToastRef.current?.(
-            'error',
-            `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
-          );
-        });
-      } else {
-        pendingWalletSyncRef.current = next;
-        walletSyncTimerRef.current = setTimeout(async () => {
-          pendingWalletSyncRef.current = null;
-          walletSyncTimerRef.current = null;
-          try {
-            await onSyncWalletsToSheetRef.current?.(next);
-          } catch (err: any) {
-            console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
-            const errMsg = err?.message || 'Không thể kết nối Google Sheet';
-            onShowToastRef.current?.(
-              'error',
-              `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
-            );
-          }
-        }, 1200);
-      }
+    const request: WalletSyncRequest = { wallets: next, walletPatch };
+    if (!onSyncWalletsToSheetRef.current) return;
+    if (walletSyncTimerRef.current) {
+      clearTimeout(walletSyncTimerRef.current);
+      walletSyncTimerRef.current = null;
     }
+    if (immediateSync) {
+      pendingWalletSyncRef.current = null;
+      Promise.resolve(onSyncWalletsToSheetRef.current(next, walletPatch)).catch((err: any) => {
+        console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
+        const errMsg = err?.message || 'Không thể kết nối Google Sheet';
+        onShowToastRef.current?.(
+          'error',
+          `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
+        );
+      });
+      return;
+    }
+
+    pendingWalletSyncRef.current = request;
+    walletSyncTimerRef.current = setTimeout(async () => {
+      const pending = pendingWalletSyncRef.current;
+      pendingWalletSyncRef.current = null;
+      walletSyncTimerRef.current = null;
+      if (!pending) return;
+      try {
+        await onSyncWalletsToSheetRef.current?.(pending.wallets, pending.walletPatch);
+      } catch (err: any) {
+        console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
+        const errMsg = err?.message || 'Không thể kết nối Google Sheet';
+        onShowToastRef.current?.(
+          'error',
+          `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
+        );
+      }
+    }, 1200);
   };
 
   const handleWalletChange = (
@@ -330,7 +342,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           [field]: num,
         },
       };
-      persistAndQueueSync(next, false);
+      persistAndQueueSync(next, { [person]: { [field]: num } }, false);
       return next;
     });
   };
@@ -341,7 +353,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       meo: { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
     };
     setWallets(emptyWallets);
-    persistAndQueueSync(emptyWallets, true);
+    persistAndQueueSync(
+      emptyWallets,
+      { heo: { ...emptyWallets.heo }, meo: { ...emptyWallets.meo } },
+      true
+    );
     onShowToast?.('success', 'Đã xóa trắng tất cả ô số dư ví về 0.');
   };
 

@@ -5,13 +5,15 @@
  * Hướng dẫn cài đặt Web App API:
  * 1. Mở Google Sheet -> Tiện ích mở rộng (Extensions) -> Apps Script.
  * 2. Dán toàn bộ mã nguồn này vào tệp Code.gs.
- * 3. Bấm Triển khai (Deploy) -> Tùy chọn triển khai mới (New deployment)
+ * 3. Trước khi deploy: Project Settings -> Script properties -> thêm API_SECRET_KEY
+ *    là chuỗi ngẫu nhiên tối thiểu 32 ký tự. Không dùng YOUR_SECRET_KEY_HERE.
+ * 4. Bấm Triển khai (Deploy) -> Tùy chọn triển khai mới (New deployment)
  *    (hoặc Quản lý triển khai -> Sửa -> Phiên bản mới khi cập nhật)
  *    -> Loại: Ứng dụng web (Web app)
  *    -> Thực thi dưới dạng: Tôi (Me)
  *    -> Ai có quyền truy cập: Bất kỳ ai (Anyone)
  *    -> Bấm Triển khai -> Sao chép URL ứng dụng web (Web App URL).
- * 4. Dán URL này vào mục "Đồng bộ Google Sheets" trên ứng dụng Heo & Mèo.
+ * 5. Dán URL này và API_SECRET_KEY vào mục "Đồng bộ Google Sheets" trên ứng dụng Heo & Mèo.
  * =========================================================================
  */
 
@@ -112,6 +114,38 @@ function jsonResponse(obj) {
 }
 
 // ==================== HELPERS AN TOÀN DỮ LIỆU ====================
+
+const PLACEHOLDER_API_SECRET_KEY = 'YOUR_SECRET_KEY_HERE';
+const MIN_API_SECRET_LENGTH = 16;
+
+/**
+ * Uses Script Properties first so the deployable secret never needs to live in source.
+ * CONFIG fallback exists only for older deployments that already replaced the placeholder.
+ */
+function getConfiguredApiSecret() {
+  let scriptProperty = '';
+  try {
+    scriptProperty = String(
+      PropertiesService.getScriptProperties().getProperty('API_SECRET_KEY') || ''
+    ).trim();
+  } catch (err) {
+    // Older test/runtime environments may not expose PropertiesService.
+  }
+  if (scriptProperty) return scriptProperty;
+  return String(CONFIG.API_SECRET_KEY || '').trim();
+}
+
+function isUsableApiSecret(secret) {
+  return Boolean(
+    secret &&
+    secret !== PLACEHOLDER_API_SECRET_KEY &&
+    secret.length >= MIN_API_SECRET_LENGTH
+  );
+}
+
+function getApiSecretConfigurationError() {
+  return 'API_SECRET_KEY chưa được cấu hình an toàn. Mở Apps Script > Project Settings > Script properties, thêm API_SECRET_KEY là chuỗi ngẫu nhiên tối thiểu 32 ký tự, rồi triển khai phiên bản mới.';
+}
 
 /**
  * Chuẩn hóa parse số từ Google Sheet (ưu tiên số nguyên bản từ getValues(),
@@ -307,6 +341,54 @@ function findRowByTxIdOrIndex(sheet, txId, rowIndex, txIdCol, expectedSignature)
   return { found: true, rowIndex: idx };
 }
 
+/** Full pre-edit comparison for UUID-backed rows. Legacy callers remain compatible when absent. */
+function doesRowMatchExpectedBefore(sheet, rowIndex, isIncome, expectedBefore) {
+  if (!expectedBefore || typeof expectedBefore !== 'object') return { matches: true };
+
+  const columnCount = isIncome ? 6 : 8;
+  const display = sheet.getRange(rowIndex, 1, 1, columnCount).getDisplayValues()[0];
+  const raw = sheet.getRange(rowIndex, 1, 1, columnCount).getValues()[0];
+  const actual = {
+    purchaseDate: String(display[0] || '').trim(),
+    category: String(display[1] || '').trim(),
+    purchaseItem: String(display[2] || '').trim(),
+    amount: parseSheetNumberServer(raw[3], display[3]),
+    beCorp: isIncome ? 0 : parseSheetNumberServer(raw[4], display[4]),
+    credit: isIncome ? 0 : parseSheetNumberServer(raw[5], display[5]),
+    note: isIncome ? '' : String(display[6] || '').trim(),
+    sheetType: isIncome ? 'Income' : 'Expenses'
+  };
+
+  const textFields = ['purchaseDate', 'category', 'purchaseItem', 'note', 'sheetType'];
+  for (let i = 0; i < textFields.length; i++) {
+    const field = textFields[i];
+    if (expectedBefore[field] !== undefined && String(expectedBefore[field] || '').trim() !== actual[field]) {
+      return { matches: false, field: field };
+    }
+  }
+  const numberFields = ['amount', 'beCorp', 'credit'];
+  for (let j = 0; j < numberFields.length; j++) {
+    const numericField = numberFields[j];
+    if (expectedBefore[numericField] !== undefined &&
+      Math.abs(Number(expectedBefore[numericField]) - actual[numericField]) > 0.01) {
+      return { matches: false, field: numericField };
+    }
+  }
+  return { matches: true };
+}
+
+function validateExpectedBefore(sheet, rowIndex, isIncome, params) {
+  const expectedBefore = params.expectedBefore;
+  const comparison = doesRowMatchExpectedBefore(sheet, rowIndex, isIncome, expectedBefore);
+  if (comparison.matches) return null;
+  return {
+    success: false,
+    conflict: true,
+    code: 'STALE_WRITE',
+    error: 'Giao dịch đã thay đổi ở thiết bị khác (' + comparison.field + '). Vui lòng đồng bộ lại trước khi sửa/xóa.'
+  };
+}
+
 /**
  * Đọc cấu trúc tab Check tiền (trả về null an toàn nếu tab không tồn tại).
  */
@@ -425,9 +507,17 @@ function handleApiRequest(params, httpMethod) {
       });
     }
 
-    // Kiểm tra API Key (Nếu có cấu hình CONFIG.API_SECRET_KEY)
-    if (CONFIG.API_SECRET_KEY && params.apiKey !== CONFIG.API_SECRET_KEY) {
-      return jsonResponse({ success: false, error: 'Mã khóa bảo vệ không đúng (Invalid API Key)' });
+    // Fail closed: every authenticated request needs a non-placeholder secret.
+    const configuredApiSecret = getConfiguredApiSecret();
+    if (!isUsableApiSecret(configuredApiSecret)) {
+      return jsonResponse({
+        success: false,
+        code: 'API_SECRET_NOT_CONFIGURED',
+        error: getApiSecretConfigurationError()
+      });
+    }
+    if (String(params.apiKey || '') !== configuredApiSecret) {
+      return jsonResponse({ success: false, code: 'INVALID_API_KEY', error: 'Mã khóa bảo vệ không đúng (Invalid API Key)' });
     }
 
     // 1. PING / TEST KẾT NỐI
@@ -734,6 +824,8 @@ function executeWriteAction(ss, action, params) {
     }
 
     const rowIndex = lookup.rowIndex;
+    const staleWrite = validateExpectedBefore(sheet, rowIndex, isIncome, params);
+    if (staleWrite) return jsonResponse(staleWrite);
     const rawTxId = params.txId || rec.txId || '';
     const txId = isRealTxId(rawTxId) ? rawTxId.trim() : '';
 
@@ -793,6 +885,9 @@ function executeWriteAction(ss, action, params) {
       });
     }
 
+    const staleWrite = validateExpectedBefore(sheet, lookup.rowIndex, isIncome, params);
+    if (staleWrite) return jsonResponse(staleWrite);
+
     sheet.deleteRow(lookup.rowIndex);
     return jsonResponse({
       success: true,
@@ -830,6 +925,9 @@ function executeWriteAction(ss, action, params) {
         error: lookup.error || 'Không tìm thấy dòng nguồn hợp lệ để chuyển tab'
       });
     }
+
+    const staleWrite = validateExpectedBefore(fromSheet, lookup.rowIndex, fromIsIncome, params);
+    if (staleWrite) return jsonResponse(staleWrite);
 
     const toSheet = ss.getSheetByName(toTab) || ss.insertSheet(toTab);
     const writeRes = writeTransactionRow(toSheet, toTab, rec, params.txId || rec.txId);
@@ -869,7 +967,9 @@ function executeWriteAction(ss, action, params) {
       });
     }
 
+    // New clients send only changed wallet fields. Existing full-wallet requests remain supported.
     const wallets = params.wallets || {};
+    const walletPatch = params.walletPatch || wallets;
     const lastRow = Math.min(ctSheet.getLastRow(), 120);
     if (lastRow < 1) {
       return jsonResponse({
@@ -888,29 +988,22 @@ function executeWriteAction(ss, action, params) {
       if ((label === 'mèo' || label === 'meo') && meoRowIndex === null) meoRowIndex = i + 1;
     }
 
+    const walletColumnByField = { cash: 3, bank: 4, ewallet: 5, receivable: 7 };
     let updatedCount = 0;
-    if (heoRowIndex && wallets.heo) {
-      const h = wallets.heo;
-      ctSheet.getRange(heoRowIndex, 3, 1, 5).setValues([[
-        Number(h.cash) || 0,
-        Number(h.bank) || 0,
-        Number(h.ewallet) || 0,
-        0,
-        Number(h.receivable) || 0
-      ]]);
-      updatedCount++;
-    }
-    if (meoRowIndex && wallets.meo) {
-      const m = wallets.meo;
-      ctSheet.getRange(meoRowIndex, 3, 1, 5).setValues([[
-        Number(m.cash) || 0,
-        Number(m.bank) || 0,
-        Number(m.ewallet) || 0,
-        0,
-        Number(m.receivable) || 0
-      ]]);
-      updatedCount++;
-    }
+    const applyWalletPatch = function(rowIndex, patch) {
+      if (!rowIndex || !patch || typeof patch !== 'object') return;
+      const fields = ['cash', 'bank', 'ewallet', 'receivable'];
+      let changed = false;
+      for (let i = 0; i < fields.length; i++) {
+        const field = fields[i];
+        if (patch[field] === undefined || patch[field] === null) continue;
+        ctSheet.getRange(rowIndex, walletColumnByField[field]).setValue(Number(patch[field]) || 0);
+        changed = true;
+      }
+      if (changed) updatedCount++;
+    };
+    applyWalletPatch(heoRowIndex, walletPatch.heo);
+    applyWalletPatch(meoRowIndex, walletPatch.meo);
 
     return jsonResponse({
       success: true,

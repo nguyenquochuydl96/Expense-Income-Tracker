@@ -392,7 +392,9 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(reconcileSrc.includes("r.monthKey === selectedMonth")).toBe(false);
 
     const appSrc = readProjectFile('src/App.tsx');
-    expect(appSrc.includes('Optimistically update local checkTienData cache')).toBe(true);
+    expect(appSrc.includes('Optimistically update only edited wallet fields')).toBe(true);
+    expect(appSrc.includes('effectivePatch.heo')).toBe(true);
+    expect(appSrc.includes('effectivePatch.meo')).toBe(true);
   });
 });
 

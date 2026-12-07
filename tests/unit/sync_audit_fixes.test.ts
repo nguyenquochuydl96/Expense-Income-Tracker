@@ -17,6 +17,9 @@ import {
 import {
   appendBudgetTransferToSheet,
   appendTransactionToSheet,
+  deleteTransactionFromSheet,
+  fetchTabTransactions,
+  moveTransactionOnSheet,
   updateTransactionOnSheet,
 } from '../../src/services/googleSheetsService';
 import type { BudgetTransferRecord, TransactionRecord } from '../../src/types/finance';
@@ -29,7 +32,12 @@ interface MockSheetData {
   formulas?: string[][];
 }
 
-function createMockAppsScriptRuntime(initialSheets: MockSheetData[]) {
+function createMockAppsScriptRuntime(
+  initialSheets: MockSheetData[],
+  scriptProperties: Record<string, string> = {
+    API_SECRET_KEY: 'test_script_property_key_at_least_32_chars',
+  }
+) {
   const events: string[] = [];
   const sheetsMap = new Map<string, MockSheetData>();
   initialSheets.forEach((s) => {
@@ -105,6 +113,12 @@ function createMockAppsScriptRuntime(initialSheets: MockSheetData[]) {
               }
             }
           },
+          setValue: (value: any) => {
+            while (data.rows.length < startRow) {
+              data.rows.push([]);
+            }
+            data.rows[startRow - 1][startCol - 1] = value;
+          },
         };
       },
       deleteRow: (rowIndex: number) => {
@@ -134,6 +148,11 @@ function createMockAppsScriptRuntime(initialSheets: MockSheetData[]) {
       flush: () => {
         events.push('flush');
       },
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (key: string) => scriptProperties[key] || null,
+      }),
     },
     LockService: {
       getScriptLock: () => ({
@@ -166,8 +185,8 @@ function createMockAppsScriptRuntime(initialSheets: MockSheetData[]) {
   const source = fs.readFileSync(codeGsPath, 'utf8');
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
-  // Set deterministic test API key matching CONFIG.API_SECRET_KEY
-  const apiKey = sandbox.CONFIG?.API_SECRET_KEY ?? 'YOUR_SECRET_KEY_HERE';
+  // Prefer a configured Script Property, matching the production authentication path.
+  const apiKey = scriptProperties.API_SECRET_KEY || sandbox.CONFIG?.API_SECRET_KEY || 'YOUR_SECRET_KEY_HERE';
 
   function callPost(payload: Record<string, any>) {
     const out = sandbox.doPost({
@@ -209,6 +228,30 @@ describe('apps-script/Code.gs hardening & 2-way sync safety', () => {
 
     const pingRes = callGet({ action: 'ping' });
     assert.equal(pingRes.success, true);
+  });
+
+  it('fails closed when API_SECRET_KEY is absent, placeholder, or too short, and accepts Script Properties first', () => {
+    const sheets = [
+      { name: 'Expenses', rows: [['Date', 'Cat', 'Item', 'Amount', 'BE', 'Credit', 'Note', 'txId']] },
+    ];
+    const missing = createMockAppsScriptRuntime(sheets, {});
+    const missingRes = missing.callPost({ action: 'ping' });
+    assert.equal(missingRes.success, false);
+    assert.equal(missingRes.code, 'API_SECRET_NOT_CONFIGURED');
+
+    const short = createMockAppsScriptRuntime(sheets, { API_SECRET_KEY: 'short-key' });
+    const shortRes = short.callPost({ action: 'ping' });
+    assert.equal(shortRes.success, false);
+    assert.equal(shortRes.code, 'API_SECRET_NOT_CONFIGURED');
+
+    const configured = createMockAppsScriptRuntime(sheets, {
+      API_SECRET_KEY: 'property_key_is_long_enough_for_family_app_123',
+    });
+    const configuredRes = configured.callPost({ action: 'ping' });
+    assert.equal(configuredRes.success, true);
+    const wrongKeyRes = configured.callPost({ action: 'ping', apiKey: 'wrong_long_key_123456' });
+    assert.equal(wrongKeyRes.success, false);
+    assert.equal(wrongKeyRes.code, 'INVALID_API_KEY');
   });
 
   it('parseSheetNumberServer handles parentheses negatives and Vietnamese dot thousand separators', () => {
@@ -324,6 +367,41 @@ describe('apps-script/Code.gs hardening & 2-way sync safety', () => {
     assert.equal(matchRes.success, true);
     assert.equal(sheetsMap.get('Expenses')!.rows[1][2], 'Cà phê sữa đá');
     assert.equal(sheetsMap.get('Expenses')!.rows[1][3], 48000);
+  });
+
+  it('rejects stale UUID update/delete/move when expectedBefore no longer matches the remote row', () => {
+    const txId = 'stale-1111-4111-8111-111111111111';
+    const { callPost, sheetsMap } = createMockAppsScriptRuntime([
+      {
+        name: 'Expenses',
+        rows: [
+          ['Purchase Date', 'Category', 'Purchase Item', 'Amount', 'BE Corp', 'Credit', 'Note', 'txId'],
+          ['10/25/2026', 'Ăn uống', 'Bún bò mới', 85000, '', '', 'Đã đổi ở Mèo', txId],
+        ],
+      },
+      { name: 'Income', rows: [['Date', 'Source', 'Description', 'Amount', 'Month', 'txId']] },
+    ]);
+    const expectedBefore = {
+      purchaseDate: '10/25/2026', category: 'Ăn uống', purchaseItem: 'Bún bò',
+      amount: 65000, beCorp: 0, credit: 0, note: '', sheetType: 'Expenses',
+    };
+
+    const update = callPost({ action: 'updateTransaction', tabName: 'Expenses', rowIndex: 2, txId, expectedBefore,
+      record: { purchaseDate: '10/25/2026', category: 'Ăn uống', purchaseItem: 'GHI ĐÈ', amount: 1 } });
+    assert.equal(update.success, false);
+    assert.equal(update.code, 'STALE_WRITE');
+    assert.equal(sheetsMap.get('Expenses')!.rows[1][2], 'Bún bò mới');
+
+    const deletion = callPost({ action: 'deleteTransaction', tabName: 'Expenses', rowIndex: 2, txId, expectedBefore });
+    assert.equal(deletion.success, false);
+    assert.equal(deletion.code, 'STALE_WRITE');
+    assert.equal(sheetsMap.get('Expenses')!.rows.length, 2);
+
+    const move = callPost({ action: 'moveTransaction', fromTab: 'Expenses', toTab: 'Income', rowIndex: 2, txId, expectedBefore,
+      record: { sheetType: 'Income', purchaseDate: '10/25/2026', category: 'Khác', purchaseItem: 'GHI ĐÈ', amount: 1, txId } });
+    assert.equal(move.success, false);
+    assert.equal(move.code, 'STALE_WRITE');
+    assert.equal(sheetsMap.get('Income')!.rows.length, 1);
   });
 
   it('deduplicates repeated appendTransaction and appendBudgetTransfer calls with same txId without scanning A:A', () => {
@@ -500,20 +578,32 @@ describe('apps-script/Code.gs hardening & 2-way sync safety', () => {
     });
     assert.equal(updWithTab.success, true);
     assert.equal(updWithTab.updated, true);
+    // Full legacy payload still updates the four app-owned wallet fields but preserves column F.
     assert.deepEqual(runtimeWithTab.sheetsMap.get('Check tiền')!.rows[1].slice(2, 7), [
       1500000,
       2500000,
       -300000,
-      0,
+      '100,000',
       50000,
     ]);
     assert.deepEqual(runtimeWithTab.sheetsMap.get('Check tiền')!.rows[2].slice(2, 7), [
       700000,
       4000000,
       800000,
-      0,
+      '0',
       0,
     ]);
+
+    const patchRes = runtimeWithTab.callPost({
+      action: 'updateCheckTienWallets',
+      tabName: 'Check tiền',
+      wallets: {},
+      walletPatch: { heo: { cash: 1600000 } },
+    });
+    assert.equal(patchRes.success, true);
+    assert.equal(runtimeWithTab.sheetsMap.get('Check tiền')!.rows[1][2], 1600000);
+    assert.equal(runtimeWithTab.sheetsMap.get('Check tiền')!.rows[1][3], 2500000);
+    assert.equal(runtimeWithTab.sheetsMap.get('Check tiền')!.rows[2][3], 4000000);
   });
 });
 
@@ -523,12 +613,23 @@ describe('googleSheetsService.ts OAuth txId preservation & INSERT_ROWS', () => {
   it('appends with :append + insertDataOption=INSERT_ROWS on A:H (Expenses), A:F (Income), A:G (Transfers) and updates full ranges preserving txId', async () => {
     const calls: { url: string; method: string; body: any }[] = [];
     const originalFetch = globalThis.fetch;
+    let readCount = 0;
 
     globalThis.fetch = (async (input: any, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method || 'GET';
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, method, body });
+      if (method === 'GET') {
+        readCount++;
+        // First two reads prove a new txId does not already exist; later reads verify current rows.
+        const values = readCount === 1 || readCount === 2
+          ? [['Header']]
+          : url.includes('Income')
+            ? [['Date', 'Source', 'Description', 'Amount', 'Month', 'txId'], ['10/25/2026', 'Lương Heo', 'Lương T10', '20,000,000', '10/1/2026', '66666666-6666-4666-8666-666666666666']]
+            : [['Purchase Date', 'Category', 'Purchase Item', 'Amount', 'BE Corp', 'Credit', 'Note', 'txId'], ['10/25/2026', 'Ăn uống', 'Cơm tấm', '55,000', '', '', 'Trưa', '55555555-5555-4555-8555-555555555555']];
+        return new Response(JSON.stringify({ values }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       return new Response(
         JSON.stringify({ updates: { updatedRange: "'Expenses'!A10:H10" } }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -554,10 +655,11 @@ describe('googleSheetsService.ts OAuth txId preservation & INSERT_ROWS', () => {
         'mock-oauth-token'
       );
       assert.equal(expRes.rowIndex, 10);
-      assert.match(decodeURIComponent(calls[0].url), /'Expenses'!A:H:append/);
-      assert.match(calls[0].url, /insertDataOption=INSERT_ROWS/);
-      assert.equal(calls[0].body.values[0].length, 8);
-      assert.equal(calls[0].body.values[0][7], expTxId);
+      const expAppendCall = calls.find((call) => call.method === 'POST' && call.url.includes(':append') && decodeURIComponent(call.url).includes("'Expenses'!A:H"));
+      assert.ok(expAppendCall);
+      assert.match(expAppendCall.url, /insertDataOption=INSERT_ROWS/);
+      assert.equal(expAppendCall.body.values[0].length, 8);
+      assert.equal(expAppendCall.body.values[0][7], expTxId);
 
       const incTxId = '66666666-6666-4666-8666-666666666666';
       await appendTransactionToSheet(
@@ -575,10 +677,11 @@ describe('googleSheetsService.ts OAuth txId preservation & INSERT_ROWS', () => {
         },
         'mock-oauth-token'
       );
-      assert.match(decodeURIComponent(calls[1].url), /'Income'!A:F:append/);
-      assert.match(calls[1].url, /insertDataOption=INSERT_ROWS/);
-      assert.equal(calls[1].body.values[0].length, 6);
-      assert.equal(calls[1].body.values[0][5], incTxId);
+      const incomeAppendCall = calls.find((call) => call.method === 'POST' && call.url.includes(':append') && decodeURIComponent(call.url).includes("'Income'!A:F"));
+      assert.ok(incomeAppendCall);
+      assert.match(incomeAppendCall.url, /insertDataOption=INSERT_ROWS/);
+      assert.equal(incomeAppendCall.body.values[0].length, 6);
+      assert.equal(incomeAppendCall.body.values[0][5], incTxId);
 
       // Update Expenses must PUT A5:H5 with txId in col H
       await updateTransactionOnSheet(
@@ -599,9 +702,9 @@ describe('googleSheetsService.ts OAuth txId preservation & INSERT_ROWS', () => {
         'mock-oauth-token',
         expTxId
       );
-      assert.equal(calls[2].method, 'PUT');
-      assert.match(decodeURIComponent(calls[2].url), /'Expenses'!A5:H5/);
-      assert.equal(calls[2].body.values[0][7], expTxId);
+      const expenseUpdateCall = calls.find((call) => call.method === 'PUT' && decodeURIComponent(call.url).includes("'Expenses'!A2:H2"));
+      assert.ok(expenseUpdateCall);
+      assert.equal(expenseUpdateCall.body.values[0][7], expTxId);
 
       // Update Income must PUT A3:F3 with txId in col F
       await updateTransactionOnSheet(
@@ -621,9 +724,9 @@ describe('googleSheetsService.ts OAuth txId preservation & INSERT_ROWS', () => {
         'mock-oauth-token',
         incTxId
       );
-      assert.equal(calls[3].method, 'PUT');
-      assert.match(decodeURIComponent(calls[3].url), /'Income'!A3:F3/);
-      assert.equal(calls[3].body.values[0][5], incTxId);
+      const incomeUpdateCall = calls.find((call) => call.method === 'PUT' && decodeURIComponent(call.url).includes("'Income'!A2:F2"));
+      assert.ok(incomeUpdateCall);
+      assert.equal(incomeUpdateCall.body.values[0][5], incTxId);
 
       // Append Budget Transfer must use A:G + INSERT_ROWS with txId in col G
       const btTxId = '77777777-7777-4777-8777-777777777777';
@@ -640,10 +743,57 @@ describe('googleSheetsService.ts OAuth txId preservation & INSERT_ROWS', () => {
         },
         'mock-oauth-token'
       );
-      assert.match(decodeURIComponent(calls[4].url), /'Budget Transfers'!A:G:append/);
-      assert.match(calls[4].url, /insertDataOption=INSERT_ROWS/);
-      assert.equal(calls[4].body.values[0].length, 7);
-      assert.equal(calls[4].body.values[0][6], btTxId);
+      const transferAppendCall = calls.find((call) => call.method === 'POST' && call.url.includes(':append') && decodeURIComponent(call.url).includes("'Budget Transfers'!A:G"));
+      assert.ok(transferAppendCall);
+      assert.match(transferAppendCall.url, /insertDataOption=INSERT_ROWS/);
+      assert.equal(transferAppendCall.body.values[0].length, 7);
+      assert.equal(transferAppendCall.body.values[0][6], btTxId);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('reads every used OAuth row beyond 5,000 and verifies txId before update/delete/move', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: { url: string; method: string }[] = [];
+    const uuid = '88888888-8888-4888-8888-888888888888';
+    const rows = [['Purchase Date', 'Category', 'Purchase Item', 'Amount', 'BE Corp', 'Credit', 'Note', 'txId']];
+    for (let index = 1; index <= 5001; index++) {
+      rows.push(['10/25/2026', 'Ăn uống', `Món ${index}`, String(index), '', '', '', index === 5001 ? uuid : `other-${index}`]);
+    }
+    globalThis.fetch = (async (input: any, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || 'GET';
+      calls.push({ url, method });
+      if (method === 'GET') {
+        return new Response(JSON.stringify({ values: rows }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+
+    try {
+      const fetched = await fetchTabTransactions('sheet-id', 'Expenses', 'Expenses', 'oauth-token');
+      assert.equal(fetched.length, 5001);
+      assert.ok(calls[0].url.includes('A1%3AZ') || decodeURIComponent(calls[0].url).includes('A1:Z'));
+      assert.equal(calls[0].url.includes('5000'), false);
+
+      await updateTransactionOnSheet(
+        'sheet-id', 'Expenses', 2,
+        { sheetType: 'Expenses', purchaseDate: '10/25/2026', category: 'Ăn uống', purchaseItem: 'Đã sửa', amount: 5001, beCorp: 0, credit: 0, txId: uuid },
+        'oauth-token', uuid,
+        { purchaseDate: '10/25/2026', amount: 5001, purchaseItem: 'Món 5001' }
+      );
+      const updateUrl = calls.find((call) => call.method === 'PUT')?.url || '';
+      assert.match(decodeURIComponent(updateUrl), /A5002:H5002/);
+
+      rows[5001][2] = 'Bị thay đổi ở máy khác';
+      await assert.rejects(
+        () => deleteTransactionFromSheet('sheet-id', 1, 5002, 'oauth-token', 'Expenses', uuid, {
+          purchaseDate: '10/25/2026', amount: 5001, purchaseItem: 'Món 5001',
+        }),
+        (err: any) => err?.code === 'STALE_WRITE' && err?.conflict === true
+      );
+      assert.equal(calls.some((call) => call.method === 'POST' && call.url.endsWith(':batchUpdate')), false);
     } finally {
       globalThis.fetch = originalFetch;
     }

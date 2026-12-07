@@ -4,6 +4,87 @@ export interface RowSignature {
   purchaseDate: string;
   amount: number;
   purchaseItem: string;
+  category?: string;
+  beCorp?: number;
+  credit?: number;
+  note?: string;
+  sheetType?: TransactionRecord['sheetType'];
+}
+
+export type PendingOperationKind = 'create' | 'transfer' | 'edit' | 'delete' | 'move' | 'wallet';
+export type PendingOperationStatus = 'pending' | 'conflict' | 'failed';
+
+/** Durable local mutation intent. Payload stays JSON-safe for localStorage. */
+export interface PendingOperation {
+  id: string;
+  kind: PendingOperationKind;
+  createdAt: number;
+  status: PendingOperationStatus;
+  payload: Record<string, unknown>;
+  lastError?: string;
+}
+
+export interface PendingReplayResult {
+  remaining: PendingOperation[];
+  completedIds: string[];
+}
+
+/**
+ * Keeps one latest intent per operation id without reordering the queue.
+ * A conflict stays queued until the users explicitly resolve it.
+ */
+export function enqueuePendingOperation(
+  queue: PendingOperation[],
+  operation: PendingOperation
+): PendingOperation[] {
+  const existingIndex = queue.findIndex((item) => item.id === operation.id);
+  if (existingIndex === -1) return [...queue, operation];
+  const next = [...queue];
+  next[existingIndex] = operation;
+  return next;
+}
+
+/** Removes one explicitly discarded blocked operation without touching later work. */
+export function discardPendingOperation(
+  queue: PendingOperation[],
+  operationId: string
+): PendingOperation[] {
+  return queue.filter((operation) => operation.id !== operationId);
+}
+
+/** Replays serially and only removes operations after a confirmed success. */
+export async function replayPendingOperations(
+  queue: PendingOperation[],
+  execute: (operation: PendingOperation) => Promise<void>
+): Promise<PendingReplayResult> {
+  const remaining: PendingOperation[] = [];
+  const completedIds: string[] = [];
+
+  for (const operation of queue) {
+    if (operation.status === 'conflict' || operation.status === 'failed') {
+      // A normal user must explicitly retry or discard a blocked mutation. Preserve
+      // strict order because later operations may depend on this one.
+      remaining.push(...queue.slice(queue.indexOf(operation)));
+      break;
+    }
+    try {
+      await execute(operation);
+      completedIds.push(operation.id);
+    } catch (err: any) {
+      const message = err?.message || 'Không thể đồng bộ thao tác đang chờ.';
+      const isConflict = isSyncConflictError(err) || err?.code === 'STALE_WRITE';
+      remaining.push({
+        ...operation,
+        status: isConflict ? 'conflict' : 'failed',
+        lastError: message,
+      });
+      // Preserve order. A later mutation may depend on this failed one.
+      remaining.push(...queue.slice(queue.indexOf(operation) + 1));
+      break;
+    }
+  }
+
+  return { remaining, completedIds };
 }
 
 /**
@@ -42,14 +123,20 @@ export function generateLegacyTxId(
  * Build a minimal row signature used for safe legacy rowIndex verification on Google Sheets.
  */
 export function buildRowSignature(
-  rec?: Partial<Pick<TransactionRecord, 'purchaseDate' | 'amount' | 'purchaseItem'>> | null
+  rec?: Partial<TransactionRecord> | null
 ): RowSignature | undefined {
   if (!rec) return undefined;
-  return {
+  const signature: RowSignature = {
     purchaseDate: (rec.purchaseDate || '').trim(),
     amount: Number(rec.amount) || 0,
     purchaseItem: (rec.purchaseItem || '').trim(),
   };
+  if (rec.category !== undefined) signature.category = (rec.category || '').trim();
+  if (rec.beCorp !== undefined) signature.beCorp = Number(rec.beCorp) || 0;
+  if (rec.credit !== undefined) signature.credit = Number(rec.credit) || 0;
+  if (rec.note !== undefined && rec.sheetType !== 'Income') signature.note = (rec.note || '').trim();
+  if (rec.sheetType !== undefined) signature.sheetType = rec.sheetType;
+  return signature;
 }
 
 /**
@@ -61,7 +148,8 @@ export function isSyncConflictError(err: unknown): boolean {
   return (
     anyErr.conflict === true ||
     anyErr.code === 'NOT_FOUND' ||
-    anyErr.code === 'SIGNATURE_MISMATCH'
+    anyErr.code === 'SIGNATURE_MISMATCH' ||
+    anyErr.code === 'STALE_WRITE'
   );
 }
 

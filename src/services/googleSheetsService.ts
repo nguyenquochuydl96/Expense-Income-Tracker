@@ -11,6 +11,7 @@ import {
   appsScriptAppendTransfer,
   appsScriptUpdateCheckTienWallets,
   AppsScriptWalletPayload,
+  AppsScriptWalletPatch,
 } from './appsScriptService';
 
 export interface SpreadsheetMetadata {
@@ -138,7 +139,8 @@ export async function fetchTabTransactions(
   }
 
   const safeTab = `'${tabName.replace(/'/g, "''")}'`;
-  const range = `${safeTab}!A1:Z5000`;
+  // Sheets API returns the used range; this deliberately avoids silently truncating a household history at row 5,000.
+  const range = `${safeTab}!A1:Z`;
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}?valueRenderOption=FORMATTED_VALUE`,
     {
@@ -435,6 +437,19 @@ export async function appendTransactionToSheet(
   const isIncome = record.sheetType === 'Income' || tabName.toLowerCase().includes('income');
   const safeTab = `'${tabName.replace(/'/g, "''")}'`;
 
+  // OAuth has no server-side idempotency key: check txId before appending so retrying an
+  // ambiguous response does not create a second household transaction.
+  const existingRowIndex = await findOAuthTransactionByTxId(
+    spreadsheetId,
+    tabName,
+    isIncome,
+    accessToken,
+    record.txId
+  );
+  if (existingRowIndex !== null) {
+    return { rowIndex: existingRowIndex, deduplicated: true };
+  }
+
   let rowValues: any[];
   let range: string;
 
@@ -691,8 +706,123 @@ export async function appendBudgetTransferToSheet(
   return { rowIndex: finalRowIndex };
 }
 
+function isPersistentTxId(txId?: string): boolean {
+  const clean = (txId || '').trim();
+  return Boolean(clean) && !/^(?:exp|inc|bt)-\d+-/i.test(clean) && !/^(?:sheet|csv|legacy)_/i.test(clean);
+}
+
+function createOAuthConflict(code: 'NOT_FOUND' | 'STALE_WRITE', message: string): Error & {
+  conflict: boolean;
+  code: string;
+} {
+  const error = new Error(message) as Error & { conflict: boolean; code: string };
+  error.conflict = true;
+  error.code = code;
+  return error;
+}
+
+function doesOAuthRowMatchSignature(
+  row: string[],
+  isIncome: boolean,
+  expected?: RowSignature
+): boolean {
+  if (!expected) return true;
+  const actual = {
+    purchaseDate: String(row[0] || '').trim(),
+    category: String(row[1] || '').trim(),
+    purchaseItem: String(row[2] || '').trim(),
+    amount: parseSheetNumber(row[3] || ''),
+    beCorp: isIncome ? 0 : parseSheetNumber(row[4] || ''),
+    credit: isIncome ? 0 : parseSheetNumber(row[5] || ''),
+    note: isIncome ? '' : String(row[6] || '').trim(),
+    sheetType: isIncome ? 'Income' : 'Expenses',
+  };
+  if (expected.purchaseDate && actual.purchaseDate !== expected.purchaseDate.trim()) return false;
+  if (expected.purchaseItem && actual.purchaseItem !== expected.purchaseItem.trim()) return false;
+  if (expected.amount !== undefined && Math.abs(actual.amount - Number(expected.amount)) > 0.01) return false;
+  if (expected.category !== undefined && actual.category !== expected.category.trim()) return false;
+  if (expected.beCorp !== undefined && Math.abs(actual.beCorp - Number(expected.beCorp)) > 0.01) return false;
+  if (expected.credit !== undefined && Math.abs(actual.credit - Number(expected.credit)) > 0.01) return false;
+  if (expected.note !== undefined && actual.note !== expected.note.trim()) return false;
+  if (expected.sheetType !== undefined && actual.sheetType !== expected.sheetType) return false;
+  return true;
+}
+
+async function resolveOAuthTransactionRow(
+  spreadsheetId: string,
+  tabName: string,
+  isIncome: boolean,
+  accessToken: string,
+  requestedRowIndex: number,
+  txId?: string,
+  expectedSignature?: RowSignature,
+  expectedBefore?: RowSignature
+): Promise<{ rowIndex: number; row: string[] }> {
+  const safeTab = `'${tabName.replace(/'/g, "''")}'`;
+  const lastColumn = isIncome ? 'F' : 'H';
+  const range = `${safeTab}!A1:${lastColumn}`;
+  const response = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}?valueRenderOption=FORMATTED_VALUE`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      throw new Error(`TOKEN_EXPIRED: Token Google OAuth đã hết hạn (${errBody?.error?.message || ''})`);
+    }
+    throw new Error(errBody?.error?.message || `Không thể xác thực giao dịch trên bảng ${tabName}`);
+  }
+
+  const rows: string[][] = (await response.json()).values || [];
+  const txIdColumn = isIncome ? 5 : 7;
+  let rowIndex = requestedRowIndex;
+  if (isPersistentTxId(txId)) {
+    const found = rows.findIndex((row, index) => index > 0 && String(row[txIdColumn] || '').trim() === txId!.trim());
+    if (found === -1) {
+      throw createOAuthConflict('NOT_FOUND', 'Không tìm thấy txId trên Google Sheet. Giao dịch có thể đã bị xóa hoặc đổi ở thiết bị khác.');
+    }
+    rowIndex = found + 1;
+  }
+
+  const row = rows[rowIndex - 1];
+  if (!row || row.length === 0) {
+    throw createOAuthConflict('NOT_FOUND', 'Dòng giao dịch không còn tồn tại trên Google Sheet. Vui lòng đồng bộ lại.');
+  }
+  if (!doesOAuthRowMatchSignature(row, isIncome, expectedSignature)) {
+    throw createOAuthConflict('STALE_WRITE', 'Dòng Google Sheet không khớp bản gốc đang mở. Vui lòng đồng bộ lại.');
+  }
+  if (!doesOAuthRowMatchSignature(row, isIncome, expectedBefore)) {
+    throw createOAuthConflict('STALE_WRITE', 'Giao dịch đã thay đổi ở thiết bị khác. Vui lòng đồng bộ lại trước khi ghi.');
+  }
+  return { rowIndex, row };
+}
+
+async function findOAuthTransactionByTxId(
+  spreadsheetId: string,
+  tabName: string,
+  isIncome: boolean,
+  accessToken: string,
+  txId?: string
+): Promise<number | null> {
+  if (!isPersistentTxId(txId)) return null;
+  try {
+    const target = await resolveOAuthTransactionRow(
+      spreadsheetId,
+      tabName,
+      isIncome,
+      accessToken,
+      0,
+      txId
+    );
+    return target.rowIndex;
+  } catch (err: any) {
+    if (err?.code === 'NOT_FOUND') return null;
+    throw err;
+  }
+}
+
 /**
- * Updates an existing transaction row in Google Sheet by txId (Apps Script) or rowIndex (OAuth A:H / A:F).
+ * Updates an existing transaction only after rereading and verifying its txId/signature in OAuth mode.
  */
 export async function updateTransactionOnSheet(
   spreadsheetId: string,
@@ -711,7 +841,8 @@ export async function updateTransactionOnSheet(
   },
   accessToken: string,
   txId?: string,
-  expectedSignature?: RowSignature
+  expectedSignature?: RowSignature,
+  expectedBefore?: RowSignature
 ): Promise<void> {
   if (isAppsScriptUrl(spreadsheetId)) {
     await appsScriptUpdateTransaction(
@@ -721,7 +852,8 @@ export async function updateTransactionOnSheet(
       record,
       undefined,
       txId || record.txId,
-      expectedSignature
+      expectedSignature,
+      expectedBefore
     );
     return;
   }
@@ -729,6 +861,17 @@ export async function updateTransactionOnSheet(
   const isIncome = record.sheetType === 'Income' || tabName.toLowerCase().includes('income');
   const safeTab = `'${tabName.replace(/'/g, "''")}'`;
   const effectiveTxId = txId || record.txId || '';
+  const verified = await resolveOAuthTransactionRow(
+    spreadsheetId,
+    tabName,
+    isIncome,
+    accessToken,
+    rowIndex,
+    effectiveTxId,
+    expectedSignature,
+    expectedBefore
+  );
+  rowIndex = verified.rowIndex;
 
   let rowValues: any[];
   let range: string;
@@ -798,13 +941,36 @@ export async function deleteTransactionFromSheet(
   accessToken: string,
   tabName?: string,
   txId?: string,
-  expectedSignature?: RowSignature
+  expectedSignature?: RowSignature,
+  expectedBefore?: RowSignature
 ): Promise<void> {
   if (isAppsScriptUrl(spreadsheetId)) {
     const finalTab = tabName || (sheetId === 392215035 ? 'Income' : 'Expenses');
-    await appsScriptDeleteTransaction(spreadsheetId, finalTab, rowIndex, undefined, txId, expectedSignature);
+    await appsScriptDeleteTransaction(
+      spreadsheetId,
+      finalTab,
+      rowIndex,
+      undefined,
+      txId,
+      expectedSignature,
+      expectedBefore
+    );
     return;
   }
+
+  const finalTab = tabName || (sheetId === 392215035 ? 'Income' : 'Expenses');
+  const isIncome = finalTab.toLowerCase().includes('income');
+  const verified = await resolveOAuthTransactionRow(
+    spreadsheetId,
+    finalTab,
+    isIncome,
+    accessToken,
+    rowIndex,
+    txId,
+    expectedSignature,
+    expectedBefore
+  );
+  rowIndex = verified.rowIndex;
 
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
     spreadsheetId
@@ -866,6 +1032,7 @@ export async function moveTransactionOnSheet(
       txId?: string;
     };
     expectedSignature?: RowSignature;
+    expectedBefore?: RowSignature;
   },
   accessToken: string
 ): Promise<{ rowIndex?: number; deduplicated?: boolean }> {
@@ -881,7 +1048,18 @@ export async function moveTransactionOnSheet(
     return { rowIndex: res?.rowIndex, deduplicated: res?.deduplicated };
   }
 
-  // OAuth fallback: append to destination tab FIRST (INSERT_ROWS, A:H / A:F), then delete source row
+  // Verify the source first. Only then append destination; delete follows only a confirmed append.
+  const sourceIsIncome = params.fromTab.toLowerCase().includes('income');
+  const verifiedSource = await resolveOAuthTransactionRow(
+    spreadsheetId,
+    params.fromTab,
+    sourceIsIncome,
+    accessToken,
+    params.rowIndex,
+    params.txId || params.record.txId,
+    params.expectedSignature,
+    params.expectedBefore
+  );
   const appendRes = await appendTransactionToSheet(
     spreadsheetId,
     params.toTab,
@@ -895,14 +1073,15 @@ export async function moveTransactionOnSheet(
   await deleteTransactionFromSheet(
     spreadsheetId,
     params.fromSheetId,
-    params.rowIndex,
+    verifiedSource.rowIndex,
     accessToken,
     params.fromTab,
     params.txId || params.record.txId,
-    params.expectedSignature
+    params.expectedSignature,
+    params.expectedBefore
   );
 
-  return { rowIndex: appendRes?.rowIndex };
+  return { rowIndex: appendRes?.rowIndex, deduplicated: appendRes?.deduplicated };
 }
 
 /**
@@ -913,10 +1092,11 @@ export async function updateCheckTienWalletsOnSheet(
   spreadsheetId: string,
   tabName: string | null | undefined,
   wallets: AppsScriptWalletPayload,
-  accessToken: string
+  accessToken: string,
+  walletPatch?: AppsScriptWalletPatch
 ): Promise<{ updated: boolean; message?: string }> {
   if (isAppsScriptUrl(spreadsheetId)) {
-    const res = await appsScriptUpdateCheckTienWallets(spreadsheetId, wallets, tabName);
+    const res = await appsScriptUpdateCheckTienWallets(spreadsheetId, wallets, tabName, undefined, walletPatch);
     return { updated: Boolean(res?.updated), message: res?.message };
   }
 
@@ -949,30 +1129,33 @@ export async function updateCheckTienWalletsOnSheet(
   }
 
   const updates: { range: string; values: number[][] }[] = [];
-  if (heoRowIndex) {
-    updates.push({
-      range: `${safeTab}!C${heoRowIndex}:G${heoRowIndex}`,
-      values: [[
-        Number(wallets.heo.cash) || 0,
-        Number(wallets.heo.bank) || 0,
-        Number(wallets.heo.ewallet) || 0,
-        0,
-        Number(wallets.heo.receivable) || 0,
-      ]],
+  const effectivePatch: AppsScriptWalletPatch = walletPatch || {
+    heo: wallets.heo,
+    meo: wallets.meo,
+  };
+  const fieldColumns: Record<keyof AppsScriptWalletPayload['heo'], string> = {
+    cash: 'C',
+    bank: 'D',
+    ewallet: 'E',
+    receivable: 'G',
+  };
+  const appendOwnerPatch = (
+    rowIndex: number | null,
+    ownerPatch: AppsScriptWalletPatch['heo'] | undefined
+  ) => {
+    if (!rowIndex || !ownerPatch) return;
+    (Object.keys(ownerPatch) as (keyof AppsScriptWalletPayload['heo'])[]).forEach((field) => {
+      const value = ownerPatch[field];
+      if (value === undefined || value === null) return;
+      const column = fieldColumns[field];
+      updates.push({
+        range: `${safeTab}!${column}${rowIndex}`,
+        values: [[Number(value) || 0]],
+      });
     });
-  }
-  if (meoRowIndex) {
-    updates.push({
-      range: `${safeTab}!C${meoRowIndex}:G${meoRowIndex}`,
-      values: [[
-        Number(wallets.meo.cash) || 0,
-        Number(wallets.meo.bank) || 0,
-        Number(wallets.meo.ewallet) || 0,
-        0,
-        Number(wallets.meo.receivable) || 0,
-      ]],
-    });
-  }
+  };
+  appendOwnerPatch(heoRowIndex, effectivePatch.heo);
+  appendOwnerPatch(meoRowIndex, effectivePatch.meo);
 
   if (updates.length === 0) {
     return { updated: false, message: 'Không tìm thấy dòng Heo/Mèo trong tab Check tiền' };

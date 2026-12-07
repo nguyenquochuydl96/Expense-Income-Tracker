@@ -11,20 +11,23 @@ export const STORAGE_KEY_CONNECTION_MODE = 'heomeo_connection_mode_v1'; // 'weba
 // Users configure their own deployed Apps Script Web App URL once in SheetSyncPanel.
 export const DEFAULT_WEB_APP_URL = '';
 
-export interface AppsScriptWalletPayload {
-  heo: {
-    cash: number;
-    bank: number;
-    ewallet: number;
-    receivable: number;
-  };
-  meo: {
-    cash: number;
-    bank: number;
-    ewallet: number;
-    receivable: number;
-  };
+export interface WalletFields {
+  cash: number;
+  bank: number;
+  ewallet: number;
+  receivable: number;
 }
+
+export interface AppsScriptWalletPayload {
+  heo: WalletFields;
+  meo: WalletFields;
+}
+
+/** Only changed owner/fields are sent so one device cannot overwrite the other owner's wallet. */
+export type AppsScriptWalletPatch = Partial<{
+  heo: Partial<WalletFields>;
+  meo: Partial<WalletFields>;
+}>;
 
 export function isAppsScriptUrl(url: string | null | undefined): boolean {
   if (!url) return false;
@@ -319,7 +322,8 @@ export async function appsScriptUpdateTransaction(
   },
   apiKey?: string,
   txId?: string,
-  expectedSignature?: RowSignature
+  expectedSignature?: RowSignature,
+  expectedBefore?: RowSignature
 ): Promise<{ success: boolean; rowIndex?: number; txId?: string }> {
   return await callAppsScriptApi(webAppUrl, {
     action: 'updateTransaction',
@@ -329,6 +333,7 @@ export async function appsScriptUpdateTransaction(
     apiKey,
     txId: txId || record.txId,
     expectedSignature,
+    expectedBefore,
   });
 }
 
@@ -338,7 +343,8 @@ export async function appsScriptDeleteTransaction(
   rowIndex: number,
   apiKey?: string,
   txId?: string,
-  expectedSignature?: RowSignature
+  expectedSignature?: RowSignature,
+  expectedBefore?: RowSignature
 ): Promise<{ success: boolean; rowIndex?: number }> {
   return await callAppsScriptApi(webAppUrl, {
     action: 'deleteTransaction',
@@ -347,6 +353,7 @@ export async function appsScriptDeleteTransaction(
     apiKey,
     txId,
     expectedSignature,
+    expectedBefore,
   });
 }
 
@@ -369,6 +376,7 @@ export async function appsScriptMoveTransaction(
       txId?: string;
     };
     expectedSignature?: RowSignature;
+    expectedBefore?: RowSignature;
   },
   apiKey?: string
 ): Promise<{
@@ -386,6 +394,7 @@ export async function appsScriptMoveTransaction(
     txId: params.txId || params.record.txId,
     record: params.record,
     expectedSignature: params.expectedSignature,
+    expectedBefore: params.expectedBefore,
     apiKey,
   });
 }
@@ -416,12 +425,16 @@ export async function appsScriptUpdateCheckTienWallets(
   webAppUrl: string,
   wallets: AppsScriptWalletPayload,
   tabName?: string | null,
-  apiKey?: string
+  apiKey?: string,
+  walletPatch?: AppsScriptWalletPatch
 ): Promise<{ success: boolean; updated?: boolean; tabName?: string; message?: string }> {
   return await callAppsScriptApi(webAppUrl, {
     action: 'updateCheckTienWallets',
     tabName: tabName || undefined,
+    // Keep the complete legacy payload during rollout; old Code.gs ignores walletPatch
+    // and safely applies wallets, while the new version narrows writes with walletPatch.
     wallets,
+    walletPatch,
     apiKey,
   });
 }

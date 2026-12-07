@@ -73,16 +73,17 @@ import {
   appsScriptSyncAll,
   getStoredWebAppUrl,
   type AppsScriptWalletPayload,
+  type AppsScriptWalletPatch,
 } from './services/appsScriptService';
 import {
   buildRowSignature,
   generateTxId,
   isSyncConflictError,
   mergeBudgetTransfersOnSync,
-  rollbackDeletedListRecord,
-  rollbackDeletedRecord,
-  rollbackEditedListRecord,
-  rollbackEditedRecord,
+  discardPendingOperation,
+  enqueuePendingOperation,
+  replayPendingOperations,
+  type PendingOperation,
 } from './utils/syncStateUtils';
 import type { NewTransactionPayload } from './components/AddTransactionModal';
 import {
@@ -148,8 +149,7 @@ const SAVED_SHEET_META_KEY = 'heomeo_cached_sheet_meta_v1';
 const SAVED_CHECK_TIEN_KEY = 'heomeo_cached_check_tien_v1';
 const SAVED_LAST_SYNCED_KEY = 'heomeo_last_synced_at_v1';
 const SAVED_BUDGET_TRANSFERS_KEY = 'heomeo_cached_budget_transfers_v1';
-
-
+const PENDING_OPERATIONS_KEY = 'heomeo_pending_operations_v1';
 
 const formatTodayDate = (): string => {
   const now = new Date();
@@ -412,6 +412,15 @@ export default function App() {
   });
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [pendingOperations, setPendingOperations] = useState<PendingOperation[]>(() => {
+    try {
+      const saved = localStorage.getItem(PENDING_OPERATIONS_KEY);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => {
     return localStorage.getItem(SAVED_LAST_SYNCED_KEY) || null;
   });
@@ -435,7 +444,12 @@ export default function App() {
   budgetTransfersRef.current = budgetTransfers;
   const sheetRecordsRef = useRef<TransactionRecord[] | null>(sheetRecords);
   sheetRecordsRef.current = sheetRecords;
+  const pendingOperationsRef = useRef<PendingOperation[]>(pendingOperations);
+  pendingOperationsRef.current = pendingOperations;
 
+  const queuePendingOperation = useCallback((operation: PendingOperation) => {
+    setPendingOperations((prev) => enqueuePendingOperation(prev, operation));
+  }, []);
   // Save local state changes
   useEffect(() => {
     try {
@@ -444,6 +458,14 @@ export default function App() {
       // ignore storage errors
     }
   }, [localNewRecords]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PENDING_OPERATIONS_KEY, JSON.stringify(pendingOperations));
+    } catch (err) {
+      console.warn('Cannot persist pending operations', err);
+    }
+  }, [pendingOperations]);
 
   useEffect(() => {
     if (budgetTransfers.length > 0) {
@@ -541,6 +563,16 @@ export default function App() {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  const discardBlockedPendingOperation = useCallback(() => {
+    const blocked = pendingOperationsRef.current.find(
+      (operation) => operation.status === 'conflict' || operation.status === 'failed'
+    );
+    if (!blocked) return;
+    setPendingOperations((prev) => discardPendingOperation(prev, blocked.id));
+    setSyncError(null);
+    showToast('warning', 'Đã bỏ qua thao tác chờ lỗi. Dữ liệu Sheet sẽ được nạp lại ở lần đồng bộ tiếp theo.');
+  }, [showToast]);
 
   // Load attached CSV on startup (skip fetch and parse when sheetRecords cache exists)
   useEffect(() => {
@@ -1285,10 +1317,124 @@ export default function App() {
       setSheetMeta(meta);
       localStorage.setItem(SAVED_SHEET_URL_KEY, targetInput);
 
-      // --- 1. AUTO-PUSH PENDING LOCAL TRANSACTIONS ---
+      // --- 1. REPLAY DURABLE OFFLINE MUTATIONS IN STRICT CREATION ORDER ---
+      const pendingReplay = await replayPendingOperations(
+        pendingOperationsRef.current,
+        async (operation) => {
+          const payload = operation.payload as any;
+          if (operation.kind === 'create') {
+            const record = payload.record as TransactionRecord;
+            const tabName = record.sheetType === 'Income' ? meta.incomeTab : meta.expensesTab;
+            await appendTransactionToSheet(meta.spreadsheetId, tabName, {
+              sheetType: record.sheetType,
+              purchaseDate: record.purchaseDate,
+              category: record.category,
+              purchaseItem: record.purchaseItem,
+              amount: record.amount,
+              beCorp: record.beCorp,
+              credit: record.credit,
+              note: record.note,
+              txId: record.txId || record.id,
+            }, currentToken);
+            return;
+          }
+          if (operation.kind === 'transfer') {
+            const transfer = payload.transfer as BudgetTransferRecord;
+            await appendBudgetTransferToSheet(meta.spreadsheetId, meta.budgetTransfersTab || 'Budget Transfers', {
+              date: transfer.date,
+              fromCategory: transfer.fromCategory,
+              toCategory: transfer.toCategory,
+              amount: transfer.amount,
+              description: transfer.description,
+              txId: transfer.txId || transfer.id,
+            }, currentToken);
+            return;
+          }
+          if (operation.kind === 'edit' || operation.kind === 'move') {
+            const updated = payload.updated as TransactionRecord;
+            const original = payload.original as TransactionRecord;
+            const originalTab = original.sheetType === 'Income' ? meta.incomeTab : meta.expensesTab;
+            const targetTab = updated.sheetType === 'Income' ? meta.incomeTab : meta.expensesTab;
+            const expectedBefore = buildRowSignature(original);
+            if (originalTab !== targetTab) {
+              await moveTransactionOnSheet(meta.spreadsheetId, {
+                fromTab: originalTab,
+                toTab: targetTab,
+                fromSheetId: meta.sheetIdsByName?.[originalTab] ?? (original.sheetType === 'Income' ? 392215035 : 1528073380),
+                rowIndex: original.rowIndex || updated.rowIndex || 0,
+                txId: original.txId || original.id,
+                record: { ...updated, txId: updated.txId || updated.id },
+                expectedSignature: expectedBefore,
+                expectedBefore,
+              }, currentToken);
+            } else {
+              await updateTransactionOnSheet(
+                meta.spreadsheetId,
+                targetTab,
+                original.rowIndex || updated.rowIndex || 0,
+                { ...updated, txId: updated.txId || updated.id },
+                currentToken,
+                original.txId || original.id,
+                expectedBefore,
+                expectedBefore
+              );
+            }
+            return;
+          }
+          if (operation.kind === 'delete') {
+            const target = payload.target as TransactionRecord;
+            const tabName = target.sheetType === 'Income' ? meta.incomeTab : meta.expensesTab;
+            await deleteTransactionFromSheet(
+              meta.spreadsheetId,
+              meta.sheetIdsByName?.[tabName] ?? (target.sheetType === 'Income' ? 392215035 : 1528073380),
+              target.rowIndex || 0,
+              currentToken,
+              tabName,
+              target.txId || target.id,
+              buildRowSignature(target),
+              buildRowSignature(target)
+            );
+            return;
+          }
+          if (operation.kind === 'wallet') {
+            await updateCheckTienWalletsOnSheet(
+              meta.spreadsheetId,
+              meta.checkTienTab,
+              payload.wallets as AppsScriptWalletPayload,
+              currentToken,
+              payload.walletPatch
+            );
+          }
+        }
+      );
+      if (pendingReplay.completedIds.length > 0 || pendingReplay.remaining.length !== pendingOperationsRef.current.length) {
+        setPendingOperations(pendingReplay.remaining);
+      }
+      if (pendingReplay.completedIds.length > 0) {
+        const completed = new Set(pendingReplay.completedIds);
+        // Prevent the legacy create/transfer recovery path below from replaying the same
+        // durable mutation a second time in this sync pass.
+        setLocalNewRecords((prev) => prev.filter((record) => !completed.has(`create-${record.id}`)));
+        setBudgetTransfers((prev) => prev.map((transfer) =>
+          completed.has(`transfer-${transfer.id}`)
+            ? { ...transfer, syncedToSheet: true }
+            : transfer
+        ));
+      }
+      const blockedPending = pendingReplay.remaining.filter((item) => item.status === 'conflict' || item.status === 'failed');
+      if (blockedPending.length > 0) {
+        setSyncError(`Có ${blockedPending.length} thao tác chờ chưa thể đồng bộ (${blockedPending[0].lastError || 'cần xử lý xung đột'}).`);
+      } else if (pendingReplay.completedIds.length > 0) {
+        setSyncError(null);
+      }
+
+      // --- 2. AUTO-PUSH LEGACY PENDING LOCAL TRANSACTIONS ---
+      // New durable queue operations already succeeded above; do not append them twice
+      // before React state/ref persistence catches up.
+      const replayedOperationIds = new Set(pendingReplay.completedIds);
       const pendingMap = new Map<string, TransactionRecord>();
       (localNewRecordsRef.current || []).forEach((r) => {
-        if (!r.syncedToSheet) pendingMap.set(r.id, r);
+        if (!r.syncedToSheet && !replayedOperationIds.has(`create-${r.id}`)) pendingMap.set(r.id, r);
       });
       try {
         const saved = localStorage.getItem(LOCAL_NEW_ROWS_KEY);
@@ -1296,7 +1442,7 @@ export default function App() {
           const parsed: TransactionRecord[] = JSON.parse(saved);
           if (Array.isArray(parsed)) {
             parsed.forEach((r) => {
-              if (!r.syncedToSheet) pendingMap.set(r.id, r);
+              if (!r.syncedToSheet && !replayedOperationIds.has(`create-${r.id}`)) pendingMap.set(r.id, r);
             });
           }
         }
@@ -1304,7 +1450,7 @@ export default function App() {
         // ignore
       }
       (sheetRecordsRef.current || []).forEach((r) => {
-        if (r.source === 'local_new' && !r.syncedToSheet) {
+        if (r.source === 'local_new' && !r.syncedToSheet && !replayedOperationIds.has(`create-${r.id}`)) {
           pendingMap.set(r.id, r);
         }
       });
@@ -1364,10 +1510,10 @@ export default function App() {
         }
       }
 
-      // --- 2. AUTO-PUSH PENDING BUDGET TRANSFERS ---
+      // --- 3. AUTO-PUSH LEGACY PENDING BUDGET TRANSFERS ---
       const pendingTransfersMap = new Map<string, BudgetTransferRecord>();
       (budgetTransfersRef.current || []).forEach((t) => {
-        if (t.source === 'local_new' && !t.syncedToSheet) {
+        if (t.source === 'local_new' && !t.syncedToSheet && !replayedOperationIds.has(`transfer-${t.id}`)) {
           pendingTransfersMap.set(t.id, t);
         }
       });
@@ -1377,7 +1523,7 @@ export default function App() {
           const parsedBt: BudgetTransferRecord[] = JSON.parse(savedBt);
           if (Array.isArray(parsedBt)) {
             parsedBt.forEach((t) => {
-              if (t.source === 'local_new' && !t.syncedToSheet) {
+              if (t.source === 'local_new' && !t.syncedToSheet && !replayedOperationIds.has(`transfer-${t.id}`)) {
                 pendingTransfersMap.set(t.id, t);
               }
             });
@@ -1621,11 +1767,29 @@ export default function App() {
         );
         showToast('success', `Đã chuyển ngân sách thành công vào tab "${tabName}" trên Google Sheet!`);
       } catch (err: any) {
+        const errMsg = err?.message || 'Lỗi kết nối Google Sheet';
         console.error('Failed to append budget transfer to sheet:', err);
-        showToast('warning', `Đã lưu tạm điều chuyển vào máy (Google Sheet: ${err.message})`);
+        queuePendingOperation({
+          id: `transfer-${newTransfer.id}`,
+          kind: 'transfer',
+          createdAt: Date.now(),
+          status: isSyncConflictError(err) ? 'conflict' : 'failed',
+          payload: { transfer: newTransfer },
+          lastError: errMsg,
+        });
+        setSyncError(`Điều chuyển ngân sách đang chờ đồng bộ: ${errMsg}`);
+        showToast('warning', 'Đã giữ điều chuyển trong hàng đợi đồng bộ.');
       }
     } else {
-      showToast('success', 'Đã lưu điều chuyển ngân sách (offline)!');
+      queuePendingOperation({
+        id: `transfer-${newTransfer.id}`,
+        kind: 'transfer',
+        createdAt: Date.now(),
+        status: 'pending',
+        payload: { transfer: newTransfer },
+      });
+      setSyncError('Có điều chuyển ngân sách đang chờ đồng bộ khi có kết nối.');
+      showToast('warning', 'Đã lưu điều chuyển ngân sách trên máy, chờ đồng bộ Sheet.');
     }
   };
 
@@ -1757,9 +1921,19 @@ export default function App() {
             clearStoredAccessToken();
             setAccessToken(null);
           }
+          const errMsg = err?.message || 'Lỗi kết nối';
+          queuePendingOperation({
+            id: `create-${record.id}`,
+            kind: 'create',
+            createdAt: Date.now(),
+            status: isSyncConflictError(err) ? 'conflict' : 'failed',
+            payload: { record: { ...record, syncing: false, syncedToSheet: false } },
+            lastError: errMsg,
+          });
+          setSyncError(`Giao dịch "${record.purchaseItem}" đang chờ đồng bộ: ${errMsg}`);
           showToast(
             'warning',
-            `Không thể tự động đẩy "${record.purchaseItem}" lên Google Sheet (${err?.message || 'Lỗi kết nối'}). Đã lưu trên máy.`
+            `Không thể đẩy "${record.purchaseItem}"; đã giữ trong hàng đợi đồng bộ.`
           );
           setLocalNewRecords((prev) => [...prev, { ...record, syncing: false, syncedToSheet: false }]);
         }
@@ -1777,11 +1951,21 @@ export default function App() {
       }
     } else {
       setLocalNewRecords((prev) => [...prev, ...createdRecords]);
+      createdRecords.forEach((record) => {
+        queuePendingOperation({
+          id: `create-${record.id}`,
+          kind: 'create',
+          createdAt: Date.now(),
+          status: 'pending',
+          payload: { record },
+        });
+      });
+      setSyncError(`Có ${createdRecords.length} giao dịch đang chờ đồng bộ khi có kết nối.`);
       showToast(
         'warning',
         createdRecords.length > 1
-          ? `Đã lưu tạm ${createdRecords.length} giao dịch trên máy (Chưa kết nối Google Sheet). Bấm đồng bộ để đẩy lên Sheet.`
-          : `Đã lưu tạm "${createdRecords[0].purchaseItem}" trên máy (Chưa kết nối Google Sheet). Bấm đồng bộ để đẩy lên Sheet.`
+          ? `Đã lưu ${createdRecords.length} giao dịch trên máy, chờ đồng bộ Google Sheet.`
+          : `Đã lưu "${createdRecords[0].purchaseItem}" trên máy, chờ đồng bộ Google Sheet.`
       );
     }
 
@@ -1849,6 +2033,7 @@ export default function App() {
                 txId: effectiveTxId,
               },
               expectedSignature,
+              expectedBefore: expectedSignature,
             },
             effectiveToken
           );
@@ -1876,6 +2061,7 @@ export default function App() {
             },
             effectiveToken,
             effectiveTxId,
+            expectedSignature,
             expectedSignature
           );
         }
@@ -1883,25 +2069,35 @@ export default function App() {
         showToast('success', `✓ Đã cập nhật "${updated.purchaseItem}" trên Google Sheet!`);
         scheduleDebouncedBackgroundSync(effectiveSheetId, effectiveToken);
       } catch (err: any) {
-        // Targeted functional rollback: restore ONLY the failed record without clobbering concurrent changes
-        setSheetRecords((prev) => rollbackEditedRecord(prev, originalSheetRecord, updated.id));
-        setLocalNewRecords((prev) => rollbackEditedListRecord(prev, originalLocalRecord, updated.id));
-        setAttachedRecords((prev) => rollbackEditedListRecord(prev, originalAttachedRecord, updated.id));
-
-        if (isSyncConflictError(err)) {
-          showToast(
-            'warning',
-            `Xung đột đồng bộ: ${err?.message || 'Dòng đã thay đổi ở thiết bị khác.'} Đang tự động đồng bộ lại...`
-          );
-          scheduleDebouncedBackgroundSync(effectiveSheetId, effectiveToken, 300);
-        } else {
-          showToast('warning', `Không thể cập nhật giao dịch trên Google Sheet: ${err?.message || 'Lỗi kết nối'}`);
-        }
+        const isMove = originalRecord?.sheetType !== updated.sheetType;
+        const errMsg = err?.message || 'Không thể cập nhật giao dịch trên Google Sheet.';
+        queuePendingOperation({
+          id: `${isMove ? 'move' : 'edit'}-${updated.id}`,
+          kind: isMove ? 'move' : 'edit',
+          createdAt: Date.now(),
+          status: isSyncConflictError(err) ? 'conflict' : 'failed',
+          payload: { updated, original: originalRecord || updated },
+          lastError: errMsg,
+        });
+        setSyncError(`Giao dịch "${updated.purchaseItem}" đang chờ đồng bộ: ${errMsg}`);
+        showToast(
+          'warning',
+          isSyncConflictError(err)
+            ? `Xung đột: "${updated.purchaseItem}" đang chờ bạn đồng bộ lại trước khi xử lý.`
+            : `Đã giữ thay đổi trên máy; "${updated.purchaseItem}" sẽ được thử lại khi đồng bộ.`
+        );
       }
-    } else {
-      showToast('success', `✓ Đã cập nhật giao dịch "${updated.purchaseItem}"!`);
-    }
-  };
+      } else {
+      queuePendingOperation({
+        id: `edit-${updated.id}`,
+        kind: 'edit',
+        createdAt: Date.now(),
+        status: 'pending',
+        payload: { updated, original: originalRecord || updated },
+      });
+      showToast('warning', `Đã lưu thay đổi "${updated.purchaseItem}" trên máy, chờ đồng bộ Sheet.`);
+      }
+      };
 
   // Delete transaction handler (targeted rollback + conflict resync)
   const handleConfirmDelete = async () => {
@@ -1955,30 +2151,44 @@ export default function App() {
           effectiveToken,
           tabName,
           target.txId || target.id,
+          buildRowSignature(originalSheetRecord || target),
           buildRowSignature(originalSheetRecord || target)
         );
         showToast('success', `✓ Đã xóa vĩnh viễn dòng #${target.rowIndex} ("${target.purchaseItem}") khỏi Google Sheet!`);
         scheduleDebouncedBackgroundSync(effectiveSheetId, effectiveToken);
+      } else if (originalLocalRecord?.source === 'local_new' && !originalLocalRecord.syncedToSheet) {
+        // A row created only on this device has no remote row to delete; cancel its queued create.
+        setPendingOperations((prev) => prev.filter((operation) => operation.id !== `create-${target.id}`));
+        showToast('success', `✓ Đã xóa giao dịch chưa từng đẩy lên Sheet: "${target.purchaseItem}".`);
       } else {
-        showToast('success', `✓ Đã xóa giao dịch "${target.purchaseItem}"!`);
+        queuePendingOperation({
+          id: `delete-${target.id}`,
+          kind: 'delete',
+          createdAt: Date.now(),
+          status: 'pending',
+          payload: { target: originalSheetRecord || target },
+        });
+        showToast('warning', `Đã xóa trên máy; "${target.purchaseItem}" sẽ được xóa trên Sheet khi đồng bộ.`);
       }
 
       setDeletingTransaction(null);
     } catch (err: any) {
-      // Targeted functional rollback: restore ONLY the deleted record & reverse rowIndex shifts
-      setSheetRecords((prev) => rollbackDeletedRecord(prev, originalSheetRecord));
-      setLocalNewRecords((prev) => rollbackDeletedListRecord(prev, originalLocalRecord));
-      setAttachedRecords((prev) => rollbackDeletedListRecord(prev, originalAttachedRecord));
-
-      if (isSyncConflictError(err)) {
-        showToast(
-          'warning',
-          `Xung đột đồng bộ: ${err?.message || 'Dòng đã bị xóa/thay đổi ở thiết bị khác.'} Đang tự động đồng bộ lại...`
-        );
-        scheduleDebouncedBackgroundSync(effectiveSheetId, effectiveToken, 300);
-      } else {
-        showToast('warning', `Không thể xóa giao dịch: ${err?.message || 'Lỗi không xác định'}`);
-      }
+      const errMsg = err?.message || 'Không thể xóa giao dịch trên Google Sheet.';
+      queuePendingOperation({
+        id: `delete-${target.id}`,
+        kind: 'delete',
+        createdAt: Date.now(),
+        status: isSyncConflictError(err) ? 'conflict' : 'failed',
+        payload: { target: originalSheetRecord || target },
+        lastError: errMsg,
+      });
+      setSyncError(`Xóa "${target.purchaseItem}" đang chờ đồng bộ: ${errMsg}`);
+      showToast(
+        'warning',
+        isSyncConflictError(err)
+          ? `Xung đột: thao tác xóa "${target.purchaseItem}" đang chờ bạn đồng bộ lại.`
+          : `Đã giữ thao tác xóa "${target.purchaseItem}" trong hàng đợi đồng bộ.`
+      );
     } finally {
       setIsDeleting(false);
     }
@@ -1986,46 +2196,73 @@ export default function App() {
 
   // Sync edited Check tiền wallets back to Google Sheet when connected & Check tiền tab exists
   const handleSyncWalletsToSheet = useCallback(
-    async (wallets: AppsScriptWalletPayload) => {
-      // Optimistically update local checkTienData cache so stale sheet values don't persist in state
+    async (wallets: AppsScriptWalletPayload, walletPatch?: AppsScriptWalletPatch) => {
+      const effectivePatch: AppsScriptWalletPatch = walletPatch || {
+        heo: wallets.heo,
+        meo: wallets.meo,
+      };
+      // Optimistically update only edited wallet fields; never replace the other owner's cache.
       setCheckTienData((prev) => {
         if (!prev || !Array.isArray(prev.formattedRows)) return prev;
+        const fieldIndex = { cash: 2, bank: 3, ewallet: 4, receivable: 6 } as const;
         const nextRows = prev.formattedRows.map((row) => {
           const owner = (row[1] || '').trim().toLowerCase();
-          if (owner === 'heo' || owner === 'mèo' || owner === 'meo') {
-            const w = owner === 'heo' ? wallets.heo : wallets.meo;
-            const updatedRow = [...row];
-            updatedRow[2] = formatNumberForSheet(w.cash, true, true);
-            updatedRow[3] = formatNumberForSheet(w.bank, true, true);
-            updatedRow[4] = formatNumberForSheet(w.ewallet, true, true);
-            updatedRow[5] = '0';
-            updatedRow[6] = formatNumberForSheet(w.receivable, true, true);
-            return updatedRow;
-          }
-          return row;
+          const patch = owner === 'heo' ? effectivePatch.heo : (owner === 'mèo' || owner === 'meo' ? effectivePatch.meo : undefined);
+          if (!patch) return row;
+          const updatedRow = [...row];
+          (Object.keys(patch) as (keyof typeof fieldIndex)[]).forEach((field) => {
+            const value = patch[field];
+            if (value !== undefined) updatedRow[fieldIndex[field]] = formatNumberForSheet(value, true, true);
+          });
+          return updatedRow;
         });
         return { ...prev, formattedRows: nextRows };
       });
+
+      const queueWalletPatch = (status: PendingOperation['status'] = 'pending', lastError?: string) => {
+        const ownerKey = effectivePatch.heo ? 'heo' : 'meo';
+        const fields = Object.keys(effectivePatch[ownerKey] || {}).sort().join('-') || 'all';
+        queuePendingOperation({
+          id: `wallet-${ownerKey}-${fields}`,
+          kind: 'wallet',
+          createdAt: Date.now(),
+          status,
+          payload: { wallets, walletPatch: effectivePatch },
+          lastError,
+        });
+      };
 
       const effectiveToken = accessToken || getStoredAccessToken() || '';
       const effectiveSheetId = sheetMeta?.spreadsheetId || extractSpreadsheetId(spreadsheetInput);
       const isAppsScript = isAppsScriptUrl(effectiveSheetId);
       const checkTienTab = sheetMeta?.checkTienTab;
       if (!effectiveSheetId || (!effectiveToken && !isAppsScript) || !checkTienTab) {
+        queueWalletPatch();
         return;
       }
       try {
-        await updateCheckTienWalletsOnSheet(effectiveSheetId, checkTienTab, wallets, effectiveToken);
+        const result = await updateCheckTienWalletsOnSheet(
+          effectiveSheetId,
+          checkTienTab,
+          wallets,
+          effectiveToken,
+          effectivePatch
+        );
+        if (!result.updated) {
+          queueWalletPatch('failed', result.message || 'Không thể ghi ví Check tiền lên Sheet.');
+          throw new Error(result.message || 'Không thể ghi ví Check tiền lên Sheet.');
+        }
       } catch (err: any) {
         console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
         const errMsg = err?.message || 'Không thể kết nối Google Sheet';
+        queueWalletPatch(isSyncConflictError(err) ? 'conflict' : 'failed', errMsg);
         showToast(
           'error',
-          `❌ Lưu ví Check tiền thất bại: ${errMsg}. Vui lòng kiểm tra mạng hoặc mở tab "Đồng bộ" để kiểm tra kết nối.`
+          `❌ Ví Check tiền đang chờ đồng bộ: ${errMsg}. Mở tab Đồng bộ để xử lý.`
         );
       }
     },
-    [accessToken, sheetMeta, spreadsheetInput, showToast]
+    [accessToken, sheetMeta, spreadsheetInput, showToast, queuePendingOperation]
   );
 
   const handleOpenAddModal = useCallback(() => {
@@ -2054,6 +2291,18 @@ export default function App() {
     setAddModalPreset(preset ?? null);
     setIsAddModalOpen(true);
   }, []);
+
+  // Retry durable queue when connectivity returns; writes still only happen after the normal explicit sync flow.
+  useEffect(() => {
+    const retryWhenOnline = () => {
+      const effectiveSheetId = sheetMeta?.spreadsheetId || extractSpreadsheetId(spreadsheetInput);
+      if (!effectiveSheetId || pendingOperationsRef.current.length === 0) return;
+      const token = accessToken || getStoredAccessToken() || undefined;
+      handleConnectAndSyncSheet(effectiveSheetId, token, true).catch(console.error);
+    };
+    window.addEventListener('online', retryWhenOnline);
+    return () => window.removeEventListener('online', retryWhenOnline);
+  }, [accessToken, sheetMeta, spreadsheetInput, handleConnectAndSyncSheet]);
 
   // Push pending to sheet (delegates to handleConnectAndSyncSheet which auto-pushes all pending)
   const handlePushPendingToSheet = useCallback(async () => {
@@ -2503,15 +2752,22 @@ export default function App() {
             <div className="flex items-center gap-2.5 min-w-0 flex-1 text-xs sm:text-sm font-medium">
               <span className="text-base shrink-0">⚠️</span>
               <div className="min-w-0">
-                <span className="font-bold">Lỗi đồng bộ:</span> Không thể kết nối với Google Sheet. Vui lòng kiểm tra mạng hoặc API Key trong tab Đồng bộ.
-                {syncError && typeof syncError === 'string' && !syncError.includes('Không thể') && (
-                  <span className="block text-[11px] text-rose-700 dark:text-rose-300 font-mono mt-0.5 truncate">
-                    Chi tiết: {syncError}
-                  </span>
-                )}
+                <span className="font-bold">Cần đồng bộ:</span> {syncError}
+                <span className="block text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
+                  Thay đổi vẫn được giữ trên máy; bấm Thử lại sau khi mạng/API Key sẵn sàng.
+                </span>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {pendingOperations.some((operation) => operation.status === 'conflict' || operation.status === 'failed') && (
+                <button
+                  type="button"
+                  onClick={discardBlockedPendingOperation}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded-lg border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+                >
+                  Bỏ qua thao tác lỗi
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
