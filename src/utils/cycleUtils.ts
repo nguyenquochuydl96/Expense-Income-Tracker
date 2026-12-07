@@ -84,6 +84,25 @@ export function filterRecordsByDateRange<T extends { isoDate: string }>(
 }
 
 /**
+ * Returns only real external expenses in a date range. Shared by Check tiền,
+ * BE Corp and Credit views so legacy envelope transfers never become liabilities.
+ */
+export function filterExternalExpenseRecordsByDateRange<T extends {
+  sheetType?: string;
+  purchaseItem?: string;
+  note?: string;
+  isoDate: string;
+}>(records: T[], startDate: string, endDate: string): T[] {
+  return records.filter(
+    (record) =>
+      record.sheetType === 'Expenses' &&
+      !isBudgetTransferRecord(record) &&
+      record.isoDate >= startDate &&
+      record.isoDate <= endDate
+  );
+}
+
+/**
  * Detects whether an expense record is a Budget Transfer record
  * (either new standardized format "[Transfer] ..." or historical patterns like "Cho Mèo", "Heo cho", "Chuyển qua...", "Lấy từ...")
  */

@@ -233,6 +233,7 @@ export async function fetchTabTransactions(
     if (rawDate.toLowerCase() === 'purchase date' || rawDate.toLowerCase() === 'date') continue;
 
     const parsedDate = parseDateString(rawDate);
+    if (parsedDate.invalidExplicitDate) continue;
     const amount = parseSheetNumber(rawAmount);
     const beCorp = parseSheetNumber(rawBeCorp);
     const credit = parseSheetNumber(rawCredit);
@@ -590,6 +591,7 @@ export async function fetchBudgetTransfersSheet(
 
     const amount = parseSheetNumber(rawAmount);
     const parsedDate = parseDateString(rawDate);
+    if (parsedDate.invalidExplicitDate) continue;
     const stableId = rawTxId || `bt-${i + 2}-${rawDate || 'undated'}`;
 
     records.push({

@@ -120,6 +120,10 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     }
 
     const parsedDate = parseDateString(sheetDatePreview);
+    if (parsedDate.invalidExplicitDate) {
+      setErrorMsg('Ngày giao dịch không tồn tại. Vui lòng chọn lại ngày hợp lệ.');
+      return;
+    }
 
     const updatedRecord: TransactionRecord = {
       ...record,

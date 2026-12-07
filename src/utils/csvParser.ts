@@ -117,14 +117,42 @@ const ENGLISH_MONTHS: Record<string, number> = {
   december: 12, dec: 12,
 };
 
-export function parseDateString(rawDate: string): {
+export interface ParsedDateResult {
   isoDate: string;
   monthKey: string;
   displayDate: string;
   year: number;
   month: number;
   day: number;
-} {
+  /** Set only for a recognized numeric date that names no real calendar day. */
+  invalidExplicitDate?: true;
+}
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() + 1 === month && date.getDate() === day;
+}
+
+function invalidExplicitDateFallback(): ParsedDateResult {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return {
+    isoDate: `${year}-${mm}-${dd}`,
+    monthKey: `${year}-${mm}`,
+    displayDate: `${month}/${day}/${year}`,
+    year,
+    month,
+    day,
+    invalidExplicitDate: true,
+  };
+}
+
+export function parseDateString(rawDate: string): ParsedDateResult {
   const trimmed = (rawDate || '').trim();
   const currentYear = new Date().getFullYear();
 
@@ -160,7 +188,7 @@ export function parseDateString(rawDate: string): {
     };
   }
 
-  // 3. Match DD.MM.YYYY or DD.MM (Vietnamese dot notation)
+  // 3. Match DD.MM.YYYY (Vietnamese dot notation)
   const dotParts = trimmed.split('.');
   if (dotParts.length === 3) {
     let d = parseInt(dotParts[0], 10);
@@ -172,9 +200,10 @@ export function parseDateString(rawDate: string): {
       m = d;
       d = temp;
     }
-    const mm = String(Math.max(1, Math.min(12, m || 1))).padStart(2, '0');
-    const dd = String(Math.max(1, Math.min(31, d || 1))).padStart(2, '0');
     const yyyy = y || currentYear;
+    if (!isValidCalendarDate(yyyy, m, d)) return invalidExplicitDateFallback();
+    const mm = String(m).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
     return {
       isoDate: `${yyyy}-${mm}-${dd}`,
       monthKey: `${yyyy}-${mm}`,
@@ -193,8 +222,9 @@ export function parseDateString(rawDate: string): {
       m = d;
       d = temp;
     }
-    const mm = String(Math.max(1, Math.min(12, m || 1))).padStart(2, '0');
-    const dd = String(Math.max(1, Math.min(31, d || 1))).padStart(2, '0');
+    if (!isValidCalendarDate(currentYear, m, d)) return invalidExplicitDateFallback();
+    const mm = String(m).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
     return {
       isoDate: `${currentYear}-${mm}-${dd}`,
       monthKey: `${currentYear}-${mm}`,
@@ -205,7 +235,7 @@ export function parseDateString(rawDate: string): {
     };
   }
 
-  // 4. Match M/D/YYYY or M/YYYY
+  // 4. Match M/D/YYYY
   const slashParts = trimmed.split('/');
   if (slashParts.length === 3) {
     let m = parseInt(slashParts[0], 10);
@@ -217,9 +247,10 @@ export function parseDateString(rawDate: string): {
       m = d;
       d = temp;
     }
-    const mm = String(Math.max(1, Math.min(12, m || 1))).padStart(2, '0');
-    const dd = String(Math.max(1, Math.min(31, d || 1))).padStart(2, '0');
     const yyyy = y || currentYear;
+    if (!isValidCalendarDate(yyyy, m, d)) return invalidExplicitDateFallback();
+    const mm = String(m).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
     return {
       isoDate: `${yyyy}-${mm}-${dd}`,
       monthKey: `${yyyy}-${mm}`,
@@ -261,8 +292,9 @@ export function parseDateString(rawDate: string): {
       m = p1;
       d = p0;
     }
-    const mm = String(Math.max(1, Math.min(12, m || 1))).padStart(2, '0');
-    const dd = String(Math.max(1, Math.min(31, d || 1))).padStart(2, '0');
+    if (!isValidCalendarDate(currentYear, m, d)) return invalidExplicitDateFallback();
+    const mm = String(m).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
     return {
       isoDate: `${currentYear}-${mm}-${dd}`,
       monthKey: `${currentYear}-${mm}`,
@@ -273,12 +305,13 @@ export function parseDateString(rawDate: string): {
     };
   }
 
-  // 5. Match YYYY-MM-DD or YYYY-MM
+  // 5. Match YYYY-MM-DD
   const dashParts = trimmed.split('-');
   if (dashParts.length === 3 && dashParts[0].length === 4) {
-    const y = parseInt(dashParts[0], 10) || currentYear;
-    const m = parseInt(dashParts[1], 10) || 10;
-    const d = parseInt(dashParts[2], 10) || 1;
+    const y = parseInt(dashParts[0], 10);
+    const m = parseInt(dashParts[1], 10);
+    const d = parseInt(dashParts[2], 10);
+    if (!isValidCalendarDate(y, m, d)) return invalidExplicitDateFallback();
     const mm = String(m).padStart(2, '0');
     const dd = String(d).padStart(2, '0');
     return {
@@ -400,6 +433,7 @@ export function parseAttachedExpenseCsv(csvText: string): TransactionRecord[] {
     }
 
     const parsedDate = parseDateString(rawDate);
+    if (parsedDate.invalidExplicitDate) continue;
 
     records.push({
       id: `csv-Expenses-${i + 1}`,

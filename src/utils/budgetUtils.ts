@@ -172,6 +172,111 @@ export interface MultiMonthRolloverResult {
   rolloverMode?: RolloverMode;
 }
 
+export interface ContiguousMonthRangeAggregation {
+  orderedMonths: string[];
+  isContiguous: boolean;
+  baseBudget: number;
+  dedicatedIncome: number;
+  transferIn: number;
+  transferOut: number;
+  netTransfer: number;
+  carryover: number;
+  effectiveBudget: number;
+  spent: number;
+  remaining: number;
+  txCount: number;
+  suppressedByRolloverMode: number;
+}
+
+/**
+ * Normalizes picker order against the engine's complete month chain. Transfer-only months
+ * are therefore preserved when determining whether a selection is actually adjacent.
+ */
+export function normalizeSelectedRolloverMonths(
+  rollover: Pick<MultiMonthRolloverResult, 'allChronologicalMonths'>,
+  selectedMonths: string[] | undefined
+): { orderedMonths: string[]; isContiguous: boolean } {
+  const monthIndex = new Map(rollover.allChronologicalMonths.map((month, index) => [month, index]));
+  const orderedMonths = Array.from(new Set(selectedMonths || []))
+    .filter((month) => monthIndex.has(month))
+    .sort((a, b) => monthIndex.get(a)! - monthIndex.get(b)!);
+  const isContiguous = orderedMonths.length > 0 && orderedMonths.every(
+    (month, index) => index === 0 || monthIndex.get(month)! === monthIndex.get(orderedMonths[index - 1])! + 1
+  );
+  return { orderedMonths, isContiguous };
+}
+
+/**
+ * Aggregates a contiguous range without double-counting carryover. For full rollover,
+ * remaining exactly matches the final chain balance. Deficit-only/none intentionally
+ * discard positive balances between months, so the terminal chain balance is authoritative.
+ * Disjoint selections return isContiguous=false and zero financial totals: callers must not
+ * display a misleading combined balance across skipped months.
+ */
+export function aggregateContiguousMonthRange(
+  rollover: MultiMonthRolloverResult,
+  selectedMonths: string[] | undefined,
+  category: string
+): ContiguousMonthRangeAggregation {
+  const { orderedMonths, isContiguous } = normalizeSelectedRolloverMonths(rollover, selectedMonths);
+  const empty: ContiguousMonthRangeAggregation = {
+    orderedMonths,
+    isContiguous,
+    baseBudget: 0,
+    dedicatedIncome: 0,
+    transferIn: 0,
+    transferOut: 0,
+    netTransfer: 0,
+    carryover: 0,
+    effectiveBudget: 0,
+    spent: 0,
+    remaining: 0,
+    txCount: 0,
+    suppressedByRolloverMode: 0,
+  };
+  if (!isContiguous) return empty;
+
+  const stats = orderedMonths
+    .map((month) => rollover.chain[category]?.[month])
+    .filter((item): item is CategoryMonthBudgetStats => Boolean(item));
+  if (stats.length === 0) return empty;
+
+  const baseBudget = stats.reduce((sum, item) => sum + item.baseBudget, 0);
+  const dedicatedIncome = stats.reduce((sum, item) => sum + item.dedicatedIncome, 0);
+  const transferIn = stats.reduce((sum, item) => sum + item.transferIn, 0);
+  const transferOut = stats.reduce((sum, item) => sum + item.transferOut, 0);
+  const netTransfer = transferIn - transferOut;
+  const carryover = stats[0].carryover;
+  const spent = stats.reduce((sum, item) => sum + item.spent, 0);
+  const txCount = stats.reduce((sum, item) => sum + item.txCount, 0);
+  // Carryover enters the selected range only once: at its first month. At each
+  // later boundary, modes may intentionally suppress a prior balance (positive
+  // surplus in deficit_only; either sign in none). Account for those resets so
+  // the aggregate remaining equals the actual terminal chain balance.
+  const suppressedByRolloverMode = stats.slice(0, -1).reduce(
+    (sum, item, index) => sum + item.remaining - stats[index + 1].carryover,
+    0
+  );
+  const effectiveBudget = baseBudget + carryover + netTransfer - suppressedByRolloverMode;
+  const remaining = effectiveBudget - spent;
+
+  return {
+    orderedMonths,
+    isContiguous,
+    baseBudget,
+    dedicatedIncome,
+    transferIn,
+    transferOut,
+    netTransfer,
+    carryover,
+    effectiveBudget,
+    spent,
+    remaining,
+    txCount,
+    suppressedByRolloverMode,
+  };
+}
+
 /**
  * Pre-indexes all records into an O(1) month lookup map: Map<string, TransactionRecord[]>.
  * Eliminates repeated O(M*N) array filter scans across months.

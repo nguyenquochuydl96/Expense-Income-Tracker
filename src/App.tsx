@@ -1829,6 +1829,10 @@ export default function App() {
     for (let i = 0; i < list.length; i++) {
       const payload = list[i];
       const parsedDate = parseDateString(payload.purchaseDate);
+      if (parsedDate.invalidExplicitDate) {
+        showToast('error', `Ngày "${payload.purchaseDate}" không tồn tại. Vui lòng chọn lại ngày hợp lệ.`);
+        return;
+      }
       const txId = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
         : `tx-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 9)}`;
@@ -3061,6 +3065,7 @@ export default function App() {
                       totalIncomeCount={totalIncomeCount}
                       onSelectIncomeTab={handleSelectIncomeTab}
                       onSelectExpensesTab={handleSelectExpensesTab}
+                      onOpenInstallGuide={() => setIsInstallModalOpen(true)}
                     />
                   </Suspense>
                 </div>

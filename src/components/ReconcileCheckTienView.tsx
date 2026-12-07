@@ -24,7 +24,10 @@ import {
   formatNumberForSheet,
   parseSheetNumber,
 } from '../utils/csvParser';
-import { getBillingCycleRange, isBudgetTransferRecord } from '../utils/cycleUtils';
+import {
+  filterExternalExpenseRecordsByDateRange,
+  getBillingCycleRange,
+} from '../utils/cycleUtils';
 import {
   calculateReconcileCycleLedgerTotals,
   createReconcileDiscrepancyDraft,
@@ -570,14 +573,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // BE Corp Cycle Analysis - SORTED NEWEST TO OLDEST
   const beCorpCycleStats = useMemo(() => {
-    const items = allRecords
-      .filter(
-        (r) =>
-          r.sheetType === 'Expenses' &&
-          r.beCorp !== 0 &&
-          r.isoDate >= beStartDate &&
-          r.isoDate <= beEndDate
-      )
+    const items = filterExternalExpenseRecordsByDateRange(allRecords, beStartDate, beEndDate)
+      .filter((record) => record.beCorp !== 0)
       .sort((a, b) => (b.isoDate || '').localeCompare(a.isoDate || '') || ((b.rowIndex || 0) - (a.rowIndex || 0)));
 
     const totalBeCorp = items.reduce((sum, r) => sum + r.beCorp, 0);
@@ -612,14 +609,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // Credit Cycle Analysis - SORTED NEWEST TO OLDEST
   const creditCycleStats = useMemo(() => {
-    const items = allRecords
-      .filter(
-        (r) =>
-          r.sheetType === 'Expenses' &&
-          r.credit !== 0 &&
-          r.isoDate >= creditStartDate &&
-          r.isoDate <= creditEndDate
-      )
+    const items = filterExternalExpenseRecordsByDateRange(allRecords, creditStartDate, creditEndDate)
+      .filter((record) => record.credit !== 0)
       .sort((a, b) => (b.isoDate || '').localeCompare(a.isoDate || '') || ((b.rowIndex || 0) - (a.rowIndex || 0)));
 
     const totalCredit = items.reduce((sum, r) => sum + r.credit, 0);

@@ -190,8 +190,9 @@ export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Pro
       const note = (r.note || '').trim();
       return amt !== 0 || be !== 0 || cr !== 0 || (item !== '' && item !== '(Không ghi nội dung)') || cat !== '' || note !== '';
     })
-    .map((r: any, idx: number) => {
-      const parsedDate = parseDateString(r.purchaseDate);
+    .map((r: any, idx: number) => ({ r, idx, parsedDate: parseDateString(r.purchaseDate) }))
+    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate)
+    .map(({ r, idx, parsedDate }: any) => {
       const rawTxId = (r.txId || r.id || '').trim();
       const rowIdx = r.rowIndex || idx + 2;
       const txId = rawTxId || generateLegacyTxId('Expenses', rowIdx, r.purchaseDate || parsedDate.displayDate, r.purchaseItem || '', Number(r.amount) || 0);
@@ -222,8 +223,9 @@ export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Pro
       const note = (r.note || '').trim();
       return amt !== 0 || (item !== '' && item !== '(Không ghi nội dung)') || cat !== '' || note !== '';
     })
-    .map((r: any, idx: number) => {
-      const parsedDate = parseDateString(r.purchaseDate);
+    .map((r: any, idx: number) => ({ r, idx, parsedDate: parseDateString(r.purchaseDate) }))
+    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate)
+    .map(({ r, idx, parsedDate }: any) => {
       const rawTxId = (r.txId || r.id || '').trim();
       const rowIdx = r.rowIndex || idx + 2;
       const txId = rawTxId || generateLegacyTxId('Income', rowIdx, r.purchaseDate || parsedDate.displayDate, r.purchaseItem || '', Number(r.amount) || 0);
@@ -246,26 +248,28 @@ export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Pro
       };
     });
 
-  const budgetTransfers: BudgetTransferRecord[] = (res.budgetTransfers || []).map((t: any, idx: number) => {
-    const parsedDate = parseDateString(t.date);
-    const rawTxId = (t.txId || t.id || '').trim();
-    const rowIdx = t.rowIndex || idx + 2;
-    const txId = rawTxId || generateLegacyTxId('BudgetTransfers', rowIdx, t.date || parsedDate.displayDate, `${t.fromCategory}->${t.toCategory}`, Number(t.amount) || 0);
-    return {
-      id: txId,
-      txId,
-      rowIndex: rowIdx,
-      date: t.date || '',
-      isoDate: parsedDate.isoDate,
-      monthKey: parsedDate.monthKey,
-      fromCategory: t.fromCategory || '',
-      toCategory: t.toCategory || '',
-      amount: Number(t.amount) || 0,
-      description: t.description || '',
-      source: 'google_sheet',
-      syncedToSheet: true,
-    };
-  });
+  const budgetTransfers: BudgetTransferRecord[] = (res.budgetTransfers || [])
+    .map((t: any, idx: number) => ({ t, idx, parsedDate: parseDateString(t.date) }))
+    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate)
+    .map(({ t, idx, parsedDate }: any) => {
+      const rawTxId = (t.txId || t.id || '').trim();
+      const rowIdx = t.rowIndex || idx + 2;
+      const txId = rawTxId || generateLegacyTxId('BudgetTransfers', rowIdx, t.date || parsedDate.displayDate, `${t.fromCategory}->${t.toCategory}`, Number(t.amount) || 0);
+      return {
+        id: txId,
+        txId,
+        rowIndex: rowIdx,
+        date: t.date || '',
+        isoDate: parsedDate.isoDate,
+        monthKey: parsedDate.monthKey,
+        fromCategory: t.fromCategory || '',
+        toCategory: t.toCategory || '',
+        amount: Number(t.amount) || 0,
+        description: t.description || '',
+        source: 'google_sheet',
+        syncedToSheet: true,
+      };
+    });
 
   const checkTien: CheckTienSheetData | null =
     res.checkTien && typeof res.checkTien === 'object' && res.checkTien.sheetName

@@ -12,6 +12,8 @@ import {
   DEFAULT_CATEGORY_PERCENTAGES_T4_T7,
   DEFAULT_CATEGORY_PERCENTAGES,
   MultiMonthRolloverResult,
+  aggregateContiguousMonthRange,
+  normalizeSelectedRolloverMonths,
 } from '../utils/budgetUtils';
 
 import {
@@ -212,53 +214,55 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
     return Boolean(selectedMonths && selectedMonths.length > 1);
   }, [selectedMonths]);
 
+  const normalizedMultiMonthSelection = useMemo(
+    () => normalizeSelectedRolloverMonths(multiMonthRolloverData, selectedMonths),
+    [multiMonthRolloverData, selectedMonths]
+  );
+
   // Current view stats for the selectedMonth
   const currentViewStats = useMemo(() => {
     if (isMultiMonth && selectedMonths && selectedMonths.length > 1) {
+      // A skipped month can change later carryover. Do not display one fabricated
+      // balance for disjoint blocks; prompt the user to select one adjacent range.
+      if (!normalizedMultiMonthSelection.isContiguous) {
+        return {
+          items: [],
+          totalBaseBudget: 0,
+          totalDedicatedIncome: 0,
+          totalCarryover: 0,
+          totalEffectiveBudget: 0,
+          totalSpent: 0,
+          totalRemaining: 0,
+          overallPctUsed: 0,
+          sumPercentages: 0,
+        };
+      }
+
       const items = allCategories.map((cat) => {
-        let totalBaseBudget = 0;
-        let totalDedicated = 0;
-        let totalTransferIn = 0;
-        let totalTransferOut = 0;
-        let totalSpent = 0;
-        let totalTxCount = 0;
-
-        for (const mKey of selectedMonths) {
-          const mData = multiMonthRolloverData.chain[cat]?.[mKey];
-          if (mData) {
-            totalBaseBudget += mData.baseBudget;
-            totalDedicated += mData.dedicatedIncome;
-            totalTransferIn += mData.transferIn;
-            totalTransferOut += mData.transferOut;
-            totalSpent += mData.spent;
-            totalTxCount += mData.txCount;
-          }
-        }
-
-        const defaultPct = DEFAULT_CATEGORY_PERCENTAGES[cat] ?? 0;
-        const pct = percentages[cat] ?? defaultPct;
-        const netTransfer = totalTransferIn - totalTransferOut;
-        const baseOrIncomeBudget = totalBaseBudget > 0 ? totalBaseBudget : Math.round((totalIncome * pct) / 100);
-        const effectiveBudget = baseOrIncomeBudget + netTransfer;
-        const remaining = effectiveBudget - totalSpent;
-        const pctUsed = effectiveBudget > 0 ? (totalSpent / effectiveBudget) * 100 : totalSpent > 0 ? 999 : 0;
-        const isOver = remaining < 0;
+        const range = aggregateContiguousMonthRange(multiMonthRolloverData, selectedMonths, cat);
+        const firstMonth = range.orderedMonths[0];
+        const pct = firstMonth
+          ? multiMonthRolloverData.chain[cat]?.[firstMonth]?.percentage ?? (percentages[cat] ?? DEFAULT_CATEGORY_PERCENTAGES[cat] ?? 0)
+          : (percentages[cat] ?? DEFAULT_CATEGORY_PERCENTAGES[cat] ?? 0);
+        const pctUsed = range.effectiveBudget > 0
+          ? (range.spent / range.effectiveBudget) * 100
+          : range.spent > 0 ? 999 : 0;
 
         return {
           category: cat,
           percentage: pct,
-          baseBudget: baseOrIncomeBudget,
-          dedicatedIncome: totalDedicated,
-          transferIn: totalTransferIn,
-          transferOut: totalTransferOut,
-          netTransfer,
-          carryover: 0,
-          effectiveBudget,
-          spent: totalSpent,
-          remaining,
+          baseBudget: range.baseBudget,
+          dedicatedIncome: range.dedicatedIncome,
+          transferIn: range.transferIn,
+          transferOut: range.transferOut,
+          netTransfer: range.netTransfer,
+          carryover: range.carryover,
+          effectiveBudget: range.effectiveBudget,
+          spent: range.spent,
+          remaining: range.remaining,
           pctUsed,
-          isOver,
-          txCount: totalTxCount,
+          isOver: range.remaining < 0,
+          txCount: range.txCount,
         };
       });
 
@@ -266,7 +270,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
 
       const totalBaseBudget = items.reduce((s, i) => s + i.baseBudget, 0);
       const totalDedicatedIncome = items.reduce((s, i) => s + (i.dedicatedIncome || 0), 0);
-      const totalCarryover = 0;
+      const totalCarryover = items.reduce((s, i) => s + i.carryover, 0);
       const totalEffectiveBudget = items.reduce((s, i) => s + i.effectiveBudget, 0);
       const totalSpent = items.reduce((s, i) => s + i.spent, 0);
       const totalRemaining = totalEffectiveBudget - totalSpent;
@@ -347,7 +351,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
       overallPctUsed,
       sumPercentages: items.reduce((s, i) => s + i.percentage, 0),
     };
-  }, [selectedMonth, selectedMonths, isMultiMonth, allChronologicalMonths, allCategories, percentages, multiMonthRolloverData, totalIncome]);
+  }, [selectedMonth, selectedMonths, isMultiMonth, allChronologicalMonths, allCategories, percentages, multiMonthRolloverData, totalIncome, normalizedMultiMonthSelection]);
 
   // Active categories for filtering
   const activeCategories = useMemo(() => {
@@ -622,6 +626,18 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
           </div>
         </div>
       </div>
+
+      {isMultiMonth && !normalizedMultiMonthSelection.isContiguous && (
+        <div className="mb-4 p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-xl flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200 shadow-2xs">
+          <span className="text-base shrink-0">⚠️</span>
+          <div>
+            <strong className="font-bold">Không cộng gộp các tháng không liền kề.</strong>
+            <div className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+              Tháng bị bỏ qua có thể làm thay đổi số dư lũy kế. Hãy chọn một dải tháng liền nhau để xem tổng ngân sách chính xác.
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Notice Banner when not in 'full' rollover mode */}
       {rolloverMode !== 'full' && (
