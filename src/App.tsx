@@ -111,9 +111,6 @@ const TransactionLedgerTable = lazy(() =>
 const CategoryBudgetTable = lazy(() =>
   import('./components/CategoryBudgetTable').then((m) => ({ default: m.CategoryBudgetTable }))
 );
-const MultiMonthSummaryTable = lazy(() =>
-  import('./components/MultiMonthSummaryTable').then((m) => ({ default: m.MultiMonthSummaryTable }))
-);
 const CalendarHeatmapView = lazy(() =>
   import('./components/CalendarHeatmapView').then((m) => ({ default: m.CalendarHeatmapView }))
 );
@@ -2920,24 +2917,6 @@ export default function App() {
                     </div>
                   </div>
                 )}
-
-                {/* ═══════ MULTI-MONTH BUDGET & CASHFLOW SUMMARY MATRIX (Answers Requirement 5) ═══════ */}
-                <Suspense fallback={<TableSkeletonLoader label="Đang tải ma trận dòng tiền đa tháng..." />}>
-                  <MultiMonthSummaryTable
-                    allRecords={allRecords}
-                    availableMonths={availableMonths}
-                    selectedMonth={selectedMonth}
-                    selectedMonths={selectedMonths}
-                    onSelectMonth={handleSelectMonth}
-                    onToggleMonth={handleToggleMonth}
-                    monthlyBaseIncome={monthlyBaseIncome}
-                    beCorpStartDay={beCorpStartDay}
-                    beCorpEndDay={beCorpEndDay}
-                    creditStartDay={creditStartDay}
-                    creditEndDay={creditEndDay}
-                    isPrivate={isPrivate}
-                  />
-                </Suspense>
 
                 {/* ═══════ MỚI: NGÂN SÁCH & CHI TIÊU THEO HẠNG MỤC (Budget · Đã chi · Còn lại) ═══════ */}
                 <Suspense fallback={<TableSkeletonLoader label="Đang tải bảng ngân sách hạng mục..." />}>

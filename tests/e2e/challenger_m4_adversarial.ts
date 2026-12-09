@@ -529,12 +529,10 @@ describe('CH4.5: Mobile Responsive Viewports, Touch Ergonomics & Keyboard Operab
     // Audits table classes to ensure horizontal overflow scroll wrapper is present
     const ledgerTableCode = readProjectFile('src/components/TransactionLedgerTable.tsx');
     const budgetTableCode = readProjectFile('src/components/CategoryBudgetTable.tsx');
-    const multiMonthCode = readProjectFile('src/components/MultiMonthSummaryTable.tsx');
 
-    // All table views must have overflow-x-auto to prevent layout blowout on 320px viewports
+    // Remaining table views must have overflow-x-auto to prevent layout blowout on 320px viewports.
     expect(ledgerTableCode.includes('overflow-x-auto')).toBe(true);
     expect(budgetTableCode.includes('overflow-x-auto')).toBe(true);
-    expect(multiMonthCode.includes('overflow-x-auto')).toBe(true);
   });
 
   test('CH4.5.2: Bottom navigation touch ergonomics and safe-area inset compliance', () => {

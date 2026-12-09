@@ -188,8 +188,8 @@ describe('Challenger M1.2: Virtual Transfer Exclusion Across All Reports & Views
     { id: 'vt-4', sheetType: 'Expenses', purchaseDate: '10/11/2026', isoDate: '2026-10-11', monthKey: '2026-10', category: 'Khác', purchaseItem: 'Chuyển qua quỹ du lịch', amount: 2000000, beCorp: 0, credit: 0, source: 'google_sheet' },
   ];
 
-  test('M1.2.1: MultiMonthSummaryTable excludes all 4 types of virtual transfers', () => {
-    // Replicate MultiMonthSummaryTable expense loop
+  test('M1.2.1: shared transfer predicate excludes all 4 types of virtual transfers', () => {
+    // Verify the shared predicate used by remaining budget/report surfaces
     const expenseRecords = sampleTransactions.filter((r) => r.sheetType === 'Expenses');
     let totalExpense = 0;
     let livingExpense = 0;

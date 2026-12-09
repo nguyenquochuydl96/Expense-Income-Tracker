@@ -403,14 +403,10 @@ describe('Empirical Challenger M3: Theme & Visual Stress Verification', () => {
   test('CH-M3.9: Component active buttons and highlights use unified theme utility classes', () => {
     // Audit core table components and modals
     const budgetCode = readProjectFile('src/components/CategoryBudgetTable.tsx');
-    const multiMonthCode = readProjectFile('src/components/MultiMonthSummaryTable.tsx');
     const editModalCode = readProjectFile('src/components/EditTransactionModal.tsx');
 
-    // CategoryBudgetTable and MultiMonthSummaryTable MUST use theme tokens for active tabs and highlights
+    // The remaining budget table uses theme tokens for active controls and highlights.
     expect(budgetCode.includes('theme-btn-active')).toBe(true);
-    expect(multiMonthCode.includes('theme-btn-active')).toBe(true);
-    expect(multiMonthCode.includes('theme-selected-month-header')).toBe(true);
-    expect(multiMonthCode.includes('theme-badge-accent')).toBe(true);
 
     // Adversarial finding: EditTransactionModal uses bg-sky-600 on submit button
     const hasSkyInEditModal = editModalCode.includes('bg-sky-600');

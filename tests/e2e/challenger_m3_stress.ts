@@ -269,7 +269,7 @@ describe('Challenger M3.4: Suspense Shimmer Skeleton Fallbacks & CLS Prevention'
   test('CH3.4.2: All view-level lazy chunks in App.tsx have dedicated skeleton fallbacks', () => {
     const appCode = readProjectFile('src/App.tsx');
 
-    expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader label="Đang tải ma trận dòng tiền đa tháng..." />}>')).toBe(true);
+    // The removed dashboard matrix no longer has a lazy chunk; remaining chunks retain skeleton coverage.
     expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader label="Đang tải bảng ngân sách hạng mục..." />}>')).toBe(true);
     expect(appCode.includes('<Suspense fallback={<ChartSkeletonLoader label="Đang tải biểu đồ phân tích dòng tiền..." />}>')).toBe(true);
     expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader label="Đang nạp lịch chi tiêu trực quan..." />}>')).toBe(true);
