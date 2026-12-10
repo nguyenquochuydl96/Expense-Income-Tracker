@@ -5,6 +5,7 @@ import { computeEffectiveMoneyValue, evaluateMoneyExpression } from '../../src/u
 import { isBudgetTransferRecord } from '../../src/utils/cycleUtils';
 import { aggregateContiguousMonthRange, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
 import type { TransactionRecord } from '../../src/types/finance';
+import { getCashflowSegments } from '../../src/components/CashflowSegmentedBar';
 
 function toggleFromAll(selected: string[], value: string): string[] {
   return selected.length === 0 ? [value] : selected[0] === value && selected.length === 1 ? [] : [...selected, value];
@@ -28,6 +29,22 @@ test('legacy transfer filter excludes only clear transfers, not real pet or hous
 test('filter toggles narrow from all and return to all on the second tap', () => {
   assert.deepEqual(toggleFromAll([], 'Ăn uống'), ['Ăn uống']);
   assert.deepEqual(toggleFromAll(['Ăn uống'], 'Ăn uống'), []);
+});
+
+test('cashflow allocation conserves total expense with refunds and excludes transfers', () => {
+  const records = [
+    { sheetType: 'Expenses', category: 'Ăn uống', purchaseItem: 'Ăn trưa', amount: 500000 },
+    { sheetType: 'Expenses', category: 'Tiết kiệm', purchaseItem: 'Gửi tiết kiệm', amount: 1000000 },
+    { sheetType: 'Expenses', category: 'Ăn uống', purchaseItem: 'Hoàn tiền', amount: -100000 },
+    { sheetType: 'Expenses', category: 'Giải trí Mèo', purchaseItem: '[Transfer] Budget', amount: 700000 },
+  ];
+  const externalExpenses = records.filter((record) => !isBudgetTransferRecord(record));
+  const totalExpense = externalExpenses.reduce((sum, record) => sum + record.amount, 0);
+  const savingsExpense = externalExpenses.filter((record) => record.category === 'Tiết kiệm').reduce((sum, record) => sum + record.amount, 0);
+  const livingExpense = externalExpenses.filter((record) => record.category !== 'Tiết kiệm').reduce((sum, record) => sum + record.amount, 0);
+  assert.equal(livingExpense + savingsExpense, totalExpense);
+  const segments = getCashflowSegments(livingExpense, savingsExpense, 0);
+  assert.equal(segments[0].amount + segments[1].amount, totalExpense);
 });
 
 test('contiguous aggregate is stable for full, deficit_only, and none rollover modes', () => {

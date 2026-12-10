@@ -39,7 +39,7 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
     <div
       data-lift
       data-card-entrance
-      className={`kinlo-card p-5 sm:p-6 flex flex-col justify-between ${className}`}
+      className={`kinlo-card p-5 sm:p-6 flex flex-col gap-5 ${className}`}
     >
       <div>
         {/* Card Header */}
@@ -153,7 +153,7 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
         </div>
       </div>
 
-      {/* Flat allocation detail; its three segments are normalized to one 100% track. */}
+      {/* Allocation is already period-consistent; BE/Credit stay annotations, not extra spending. */}
       <CashflowSegmentedBar
         income={income}
         livingExpense={livingExpense}
