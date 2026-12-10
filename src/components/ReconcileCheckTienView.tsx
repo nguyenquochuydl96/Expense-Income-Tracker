@@ -41,8 +41,24 @@ import { usePrivacyMode } from '../utils/privacyService';
 export interface WalletCategory {
   cash: number;       // Tiền mặt
   bank: number;       // Thẻ / Ngân hàng
-  ewallet: number;    // Ví điện tử
+  momo: number;       // MoMo (Cột E)
+  zalopay: number;    // ZaloPay (Cột F)
   receivable: number; // Đang cho vay
+}
+
+function migrateWalletCategory(value: Partial<WalletCategory & { ewallet?: number }> | undefined): WalletCategory {
+  const legacyEwallet = Number(value?.ewallet) || 0;
+  return {
+    cash: Number(value?.cash) || 0,
+    bank: Number(value?.bank) || 0,
+    momo: value?.momo === undefined ? legacyEwallet : Number(value.momo) || 0,
+    zalopay: Number(value?.zalopay) || 0,
+    receivable: Number(value?.receivable) || 0,
+  };
+}
+
+function migrateWallets(value: Partial<HeoMeoWallets & { heo?: any; meo?: any }> | undefined): HeoMeoWallets {
+  return { heo: migrateWalletCategory(value?.heo), meo: migrateWalletCategory(value?.meo) };
 }
 
 export interface HeoMeoWallets {
@@ -94,18 +110,20 @@ function extractWalletsFromCheckTienData(data?: CheckTienSheetData | null): {
       ? {
           cash: parseSheetNumber(heoRow[2]),
           bank: parseSheetNumber(heoRow[3]),
-          ewallet: parseSheetNumber(heoRow[4]) + parseSheetNumber(heoRow[5]),
+          momo: parseSheetNumber(heoRow[4]),
+          zalopay: parseSheetNumber(heoRow[5]),
           receivable: parseSheetNumber(heoRow[6]),
         }
-      : { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+      : { cash: 0, bank: 0, momo: 0, zalopay: 0, receivable: 0 },
     meo: meoRow
       ? {
           cash: parseSheetNumber(meoRow[2]),
           bank: parseSheetNumber(meoRow[3]),
-          ewallet: parseSheetNumber(meoRow[4]) + parseSheetNumber(meoRow[5]),
+          momo: parseSheetNumber(meoRow[4]),
+          zalopay: parseSheetNumber(meoRow[5]),
           receivable: parseSheetNumber(meoRow[6]),
         }
-      : { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+      : { cash: 0, bank: 0, momo: 0, zalopay: 0, receivable: 0 },
   };
   const sig = JSON.stringify(parsed);
   return { parsed, sig };
@@ -115,13 +133,15 @@ const DEFAULT_WALLETS: HeoMeoWallets = {
   heo: {
     cash: 0,
     bank: 0,
-    ewallet: 0,
+    momo: 0,
+    zalopay: 0,
     receivable: 0,
   },
   meo: {
     cash: 0,
     bank: 0,
-    ewallet: 0,
+    momo: 0,
+    zalopay: 0,
     receivable: 0,
   },
 };
@@ -152,6 +172,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
         : 'reconcile'
   );
   const { isPrivate } = usePrivacyMode();
+  const [pendingWalletDangerAction, setPendingWalletDangerAction] = useState<'reset' | 'load' | null>(null);
 
   const renderMoney = (amount: number, forceSign = false, customSuffix = ' ₫') => {
     if (isPrivate) {
@@ -190,7 +211,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   const [wallets, setWallets] = useState<HeoMeoWallets>(() => {
     try {
       const saved = localStorage.getItem(SAVED_WALLETS_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) return migrateWallets(JSON.parse(saved));
 
       // Clean migration: recover cash if user previously had it, but discard phantom 'Chung' accounts
       const oldAccountsRaw = localStorage.getItem('heomeo_real_accounts_v1');
@@ -206,8 +227,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
         const meoRec = oldAccounts.find((a: any) => a.id === 'acc-meo-receivable')?.balance ?? 0;
 
         const migrated: HeoMeoWallets = {
-          heo: { cash: heoCash, bank: heoBank, ewallet: heoEwallet, receivable: heoRec },
-          meo: { cash: meoCash, bank: meoBank, ewallet: meoEwallet, receivable: meoRec },
+          heo: { cash: heoCash, bank: heoBank, momo: heoEwallet, zalopay: 0, receivable: heoRec },
+          meo: { cash: meoCash, bank: meoBank, momo: meoEwallet, zalopay: 0, receivable: meoRec },
         };
         localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(migrated));
         localStorage.removeItem('heomeo_real_accounts_v1');
@@ -250,11 +271,13 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       const isCurrentAllZero =
         cur.heo.cash === 0 &&
         cur.heo.bank === 0 &&
-        cur.heo.ewallet === 0 &&
+        cur.heo.momo === 0 &&
+        cur.heo.zalopay === 0 &&
         cur.heo.receivable === 0 &&
         cur.meo.cash === 0 &&
         cur.meo.bank === 0 &&
-        cur.meo.ewallet === 0 &&
+        cur.meo.momo === 0 &&
+        cur.meo.zalopay === 0 &&
         cur.meo.receivable === 0;
 
       if (isCurrentAllZero && !lastAppliedSig) {
@@ -282,7 +305,12 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       // ignore
     }
 
-    const request: WalletSyncRequest = { wallets: next, walletPatch };
+    const priorPatch = pendingWalletSyncRef.current?.walletPatch;
+    const mergedPatch: WalletPatch = {
+      heo: { ...(priorPatch?.heo || {}), ...(walletPatch.heo || {}) },
+      meo: { ...(priorPatch?.meo || {}), ...(walletPatch.meo || {}) },
+    };
+    const request: WalletSyncRequest = { wallets: next, walletPatch: mergedPatch };
     if (!onSyncWalletsToSheetRef.current) return;
     if (walletSyncTimerRef.current) {
       clearTimeout(walletSyncTimerRef.current);
@@ -351,9 +379,15 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   };
 
   const handleResetAllWallets = () => {
+    if (pendingWalletDangerAction !== 'reset') {
+      setPendingWalletDangerAction('reset');
+      onShowToast?.('warning', 'Bấm lại “Xóa về 0” để xác nhận.');
+      return;
+    }
+    setPendingWalletDangerAction(null);
     const emptyWallets: HeoMeoWallets = {
-      heo: { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
-      meo: { cash: 0, bank: 0, ewallet: 0, receivable: 0 },
+      heo: { cash: 0, bank: 0, momo: 0, zalopay: 0, receivable: 0 },
+      meo: { cash: 0, bank: 0, momo: 0, zalopay: 0, receivable: 0 },
     };
     setWallets(emptyWallets);
     persistAndQueueSync(
@@ -365,6 +399,12 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   };
 
   const handleLoadWalletsFromSheet = () => {
+    if (pendingWalletDangerAction !== 'load') {
+      setPendingWalletDangerAction('load');
+      onShowToast?.('warning', 'Bấm lại “Nạp Sheet” để xác nhận ghi đè số dư trên máy.');
+      return;
+    }
+    setPendingWalletDangerAction(null);
     if (!sheetWalletsInfo) return;
     setWallets(sheetWalletsInfo.parsed);
     try {
@@ -380,11 +420,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // Real Money Totals (Heo, Mèo, Combined)
   const heoTotal = useMemo(() => {
-    return wallets.heo.cash + wallets.heo.bank + wallets.heo.ewallet + wallets.heo.receivable;
+    return wallets.heo.cash + wallets.heo.bank + wallets.heo.momo + wallets.heo.zalopay + wallets.heo.receivable;
   }, [wallets.heo]);
 
   const meoTotal = useMemo(() => {
-    return wallets.meo.cash + wallets.meo.bank + wallets.meo.ewallet + wallets.meo.receivable;
+    return wallets.meo.cash + wallets.meo.bank + wallets.meo.momo + wallets.meo.zalopay + wallets.meo.receivable;
   }, [wallets.meo]);
 
   const totalRealMoney = useMemo(() => {
@@ -628,7 +668,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   const WALLET_FIELDS: { key: keyof WalletCategory; label: string; icon: any; color: string; desc: string }[] = [
     { key: 'cash', label: 'Tiền mặt', icon: Coins, color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60', desc: 'Tiền mặt trong ví, túi' },
     { key: 'bank', label: 'Thẻ / Ngân hàng', icon: Building2, color: 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/60', desc: 'Tài khoản Techcombank, Vietin, VCB...' },
-    { key: 'ewallet', label: 'Ví điện tử', icon: Smartphone, color: 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/60', desc: 'Momo, ZaloPay, ShopeePay...' },
+    { key: 'momo', label: 'MoMo', icon: Smartphone, color: 'text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-950/40 border-pink-200 dark:border-pink-800/60', desc: 'Số dư MoMo (cột E)' },
+    { key: 'zalopay', label: 'ZaloPay', icon: Smartphone, color: 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/60', desc: 'Số dư ZaloPay (cột F)' },
     { key: 'receivable', label: 'Đang cho vay', icon: HandCoins, color: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60', desc: 'Đồng nghiệp, bạn bè nợ chờ trả' },
   ];
 

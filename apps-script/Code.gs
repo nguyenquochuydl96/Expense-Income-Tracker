@@ -87,22 +87,16 @@ function doPost(e) {
 
 function doGet(e) {
   try {
-    const action = e && e.parameter ? e.parameter.action : null;
-    if (action) {
-      if (WRITE_ACTIONS.indexOf(action) !== -1) {
-        return jsonResponse({
-          success: false,
-          code: 'METHOD_NOT_ALLOWED',
-          error: 'Các thao tác ghi/sửa/xóa chỉ được phép thực hiện qua HTTP POST.'
-        });
-      }
-      return handleApiRequest(e.parameter, 'GET');
+    // Never route actions (including read actions) through query parameters:
+    // URLs leak through browser history, logs, and referrers.
+    if (e && e.parameter && e.parameter.action) {
+      return jsonResponse({
+        success: false,
+        code: 'METHOD_NOT_ALLOWED',
+        error: 'API action chỉ được phép qua HTTP POST; không truyền dữ liệu hoặc API key trên URL.'
+      });
     }
-    return jsonResponse({
-      success: true,
-      message: 'HeoMeo Finance Web App API is running smoothly!',
-      timestamp: new Date().toISOString()
-    });
+    return jsonResponse({ success: true, status: 'ok' });
   } catch (err) {
     return jsonResponse({ success: false, error: err.toString() });
   }
@@ -116,23 +110,44 @@ function jsonResponse(obj) {
 // ==================== HELPERS AN TOÀN DỮ LIỆU ====================
 
 const PLACEHOLDER_API_SECRET_KEY = 'YOUR_SECRET_KEY_HERE';
-const MIN_API_SECRET_LENGTH = 16;
+const MIN_API_SECRET_LENGTH = 32;
 
-/**
- * Uses Script Properties first so the deployable secret never needs to live in source.
- * CONFIG fallback exists only for older deployments that already replaced the placeholder.
- */
+/** The deployable secret exists only in Apps Script Properties, never source. */
 function getConfiguredApiSecret() {
-  let scriptProperty = '';
   try {
-    scriptProperty = String(
+    return String(
       PropertiesService.getScriptProperties().getProperty('API_SECRET_KEY') || ''
     ).trim();
   } catch (err) {
-    // Older test/runtime environments may not expose PropertiesService.
+    return '';
   }
-  if (scriptProperty) return scriptProperty;
-  return String(CONFIG.API_SECRET_KEY || '').trim();
+}
+
+function isAllowedTransactionTab(tabName) {
+  return tabName === 'Expenses' || tabName === 'Income';
+}
+
+function isAllowedBudgetTransferTab(tabName) {
+  return tabName === 'Budget Transfers';
+}
+
+function isAllowedCheckTienTab(tabName) {
+  return /^(check tiền|check tien|check)$/i.test(String(tabName || '').trim());
+}
+
+function sanitizeSheetText(value) {
+  const text = String(value === undefined || value === null ? '' : value);
+  return /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+}
+
+function finiteNumber(value, fallback) {
+  const parsed = Number(value);
+  return isFinite(parsed) ? parsed : (fallback === undefined ? 0 : fallback);
+}
+
+function normalizePurchaseItemForCompare(value) {
+  const text = String(value === undefined || value === null ? '' : value).trim();
+  return text === '(Không ghi nội dung)' ? '' : text;
 }
 
 function isUsableApiSecret(secret) {
@@ -316,7 +331,7 @@ function findRowByTxIdOrIndex(sheet, txId, rowIndex, txIdCol, expectedSignature)
     const sheetAmount = parseSheetNumberServer(rawRow[3], dispRow[3]);
 
     const expDate = String(expectedSignature.purchaseDate || '').trim();
-    const expItem = String(expectedSignature.purchaseItem || '').trim();
+    const expItem = normalizePurchaseItemForCompare(expectedSignature.purchaseItem);
     const hasExpAmount = expectedSignature.amount !== undefined && expectedSignature.amount !== null && !isNaN(Number(expectedSignature.amount));
     const expAmount = hasExpAmount ? Number(expectedSignature.amount) : null;
 
@@ -362,7 +377,13 @@ function doesRowMatchExpectedBefore(sheet, rowIndex, isIncome, expectedBefore) {
   const textFields = ['purchaseDate', 'category', 'purchaseItem', 'note', 'sheetType'];
   for (let i = 0; i < textFields.length; i++) {
     const field = textFields[i];
-    if (expectedBefore[field] !== undefined && String(expectedBefore[field] || '').trim() !== actual[field]) {
+    const expectedValue = field === 'purchaseItem'
+      ? normalizePurchaseItemForCompare(expectedBefore[field])
+      : String(expectedBefore[field] || '').trim();
+    const actualValue = field === 'purchaseItem'
+      ? normalizePurchaseItemForCompare(actual[field])
+      : actual[field];
+    if (expectedBefore[field] !== undefined && expectedValue !== actualValue) {
       return { matches: false, field: field };
     }
   }
@@ -464,22 +485,22 @@ function writeTransactionRow(sheet, tabName, rec, preferredTxId) {
   if (isIncome) {
     const monthFormula = '=DATE(YEAR(INDIRECT("A"&ROW())), MONTH(INDIRECT("A"&ROW())), 1)';
     sheet.getRange(targetRow, 1, 1, 6).setValues([[
-      rec.purchaseDate || '',
-      rec.category || '',
-      rec.purchaseItem || '',
-      rec.amount || 0,
+      sanitizeSheetText(rec.purchaseDate),
+      sanitizeSheetText(rec.category),
+      sanitizeSheetText(rec.purchaseItem),
+      finiteNumber(rec.amount),
       monthFormula,
       txId
     ]]);
   } else {
     sheet.getRange(targetRow, 1, 1, 8).setValues([[
-      rec.purchaseDate || '',
-      rec.category || '',
-      rec.purchaseItem || '',
-      rec.amount || 0,
-      rec.beCorp !== undefined && rec.beCorp !== '' && !isNaN(rec.beCorp) && Number(rec.beCorp) !== 0 ? rec.beCorp : '',
-      rec.credit !== undefined && rec.credit !== '' && !isNaN(rec.credit) && Number(rec.credit) !== 0 ? rec.credit : '',
-      rec.note ? rec.note : '',
+      sanitizeSheetText(rec.purchaseDate),
+      sanitizeSheetText(rec.category),
+      sanitizeSheetText(rec.purchaseItem),
+      finiteNumber(rec.amount),
+      rec.beCorp !== undefined && rec.beCorp !== '' && finiteNumber(rec.beCorp) !== 0 ? finiteNumber(rec.beCorp) : '',
+      rec.credit !== undefined && rec.credit !== '' && finiteNumber(rec.credit) !== 0 ? finiteNumber(rec.credit) : '',
+      sanitizeSheetText(rec.note),
       txId
     ]]);
   }
@@ -736,7 +757,9 @@ function executeWriteAction(ss, action, params) {
   // 4. THÊM GIAO DỊCH MỚI (EXPENSES HOẶC INCOME) - CÓ CHỐNG GHI TRÙNG (IDEMPOTENCY)
   if (action === 'appendTransaction') {
     const tabName = params.tabName || 'Expenses';
-    const sheet = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
+    if (!isAllowedTransactionTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được ghi vào tab Expenses hoặc Income.' });
+    const sheet = ss.getSheetByName(tabName);
+    if (!sheet) return jsonResponse({ success: false, code: 'TAB_NOT_FOUND', error: 'Không tìm thấy tab: ' + tabName });
     const rec = params.record || {};
 
     const writeRes = writeTransactionRow(sheet, tabName, rec, params.txId || rec.txId);
@@ -756,7 +779,9 @@ function executeWriteAction(ss, action, params) {
   // 5. THÊM ĐIỀU CHUYỂN NGÂN SÁCH (BUDGET TRANSFERS) - CÓ CHỐNG GHI TRÙNG (IDEMPOTENCY)
   if (action === 'appendBudgetTransfer') {
     const tabName = params.tabName || 'Budget Transfers';
-    const sheet = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
+    if (!isAllowedBudgetTransferTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được ghi vào tab Budget Transfers.' });
+    const sheet = ss.getSheetByName(tabName);
+    if (!sheet) return jsonResponse({ success: false, code: 'TAB_NOT_FOUND', error: 'Không tìm thấy tab: ' + tabName });
     const t = params.transfer || {};
     const candidateTxId = params.txId || t.txId || '';
 
@@ -779,11 +804,11 @@ function executeWriteAction(ss, action, params) {
       : ('bt-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
     const monthFormula = '=DATE(YEAR(INDIRECT("A"&ROW())), MONTH(INDIRECT("A"&ROW())), 1)';
     sheet.getRange(targetRow, 1, 1, 7).setValues([[
-      t.date || '',
-      t.fromCategory || '',
-      t.toCategory || '',
-      t.amount || 0,
-      t.description || '',
+      sanitizeSheetText(t.date),
+      sanitizeSheetText(t.fromCategory),
+      sanitizeSheetText(t.toCategory),
+      finiteNumber(t.amount),
+      sanitizeSheetText(t.description),
       monthFormula,
       txId
     ]]);
@@ -800,6 +825,7 @@ function executeWriteAction(ss, action, params) {
   // 6. CẬP NHẬT GIAO DỊCH (CHẶN GHI ĐÈ NHẦM DÒNG)
   if (action === 'updateTransaction') {
     const tabName = params.tabName || 'Expenses';
+    if (!isAllowedTransactionTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được sửa/xóa tab Expenses hoặc Income.' });
     const sheet = ss.getSheetByName(tabName);
     if (!sheet) return jsonResponse({ success: false, error: 'Không tìm thấy tab: ' + tabName });
 
@@ -832,22 +858,22 @@ function executeWriteAction(ss, action, params) {
     if (isIncome) {
       const monthFormula = '=DATE(YEAR(INDIRECT("A"&ROW())), MONTH(INDIRECT("A"&ROW())), 1)';
       sheet.getRange(rowIndex, 1, 1, 6).setValues([[
-        rec.purchaseDate || '',
-        rec.category || '',
-        rec.purchaseItem || '',
-        rec.amount || 0,
+        sanitizeSheetText(rec.purchaseDate),
+        sanitizeSheetText(rec.category),
+        sanitizeSheetText(rec.purchaseItem),
+        finiteNumber(rec.amount),
         monthFormula,
         txId
       ]]);
     } else {
       sheet.getRange(rowIndex, 1, 1, 8).setValues([[
-        rec.purchaseDate || '',
-        rec.category || '',
-        rec.purchaseItem || '',
-        rec.amount || 0,
-        rec.beCorp !== undefined && rec.beCorp !== '' && !isNaN(rec.beCorp) && Number(rec.beCorp) !== 0 ? rec.beCorp : '',
-        rec.credit !== undefined && rec.credit !== '' && !isNaN(rec.credit) && Number(rec.credit) !== 0 ? rec.credit : '',
-        rec.note ? rec.note : '',
+        sanitizeSheetText(rec.purchaseDate),
+        sanitizeSheetText(rec.category),
+        sanitizeSheetText(rec.purchaseItem),
+        finiteNumber(rec.amount),
+        rec.beCorp !== undefined && rec.beCorp !== '' && finiteNumber(rec.beCorp) !== 0 ? finiteNumber(rec.beCorp) : '',
+        rec.credit !== undefined && rec.credit !== '' && finiteNumber(rec.credit) !== 0 ? finiteNumber(rec.credit) : '',
+        sanitizeSheetText(rec.note),
         txId
       ]]);
     }
@@ -863,6 +889,7 @@ function executeWriteAction(ss, action, params) {
   // 7. XÓA GIAO DỊCH (CHẶN XÓA NHẦM DÒNG)
   if (action === 'deleteTransaction') {
     const tabName = params.tabName || 'Expenses';
+    if (!isAllowedTransactionTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được sửa/xóa tab Expenses hoặc Income.' });
     const sheet = ss.getSheetByName(tabName);
     if (!sheet) return jsonResponse({ success: false, error: 'Không tìm thấy tab: ' + tabName });
 
@@ -900,6 +927,9 @@ function executeWriteAction(ss, action, params) {
   if (action === 'moveTransaction') {
     const fromTab = params.fromTab || 'Expenses';
     const toTab = params.toTab || 'Income';
+    if (!isAllowedTransactionTab(fromTab) || !isAllowedTransactionTab(toTab)) {
+      return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được chuyển giữa tab Expenses và Income.' });
+    }
     const rec = params.record || {};
 
     const fromSheet = ss.getSheetByName(fromTab);
@@ -950,6 +980,9 @@ function executeWriteAction(ss, action, params) {
     const sheets = ss.getSheets();
     const sheetNames = sheets.map(s => s.getName());
     const tabName = params.tabName || sheetNames.find(n => /check tiền|check tien|check/i.test(n)) || null;
+    if (tabName && !isAllowedCheckTienTab(tabName)) {
+      return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được cập nhật tab Check tiền đã nhận diện.' });
+    }
     if (!tabName) {
       return jsonResponse({
         success: true,
@@ -988,16 +1021,18 @@ function executeWriteAction(ss, action, params) {
       if ((label === 'mèo' || label === 'meo') && meoRowIndex === null) meoRowIndex = i + 1;
     }
 
-    const walletColumnByField = { cash: 3, bank: 4, ewallet: 5, receivable: 7 };
+    const walletColumnByField = { cash: 3, bank: 4, ewallet: 5, momo: 5, zalopay: 6, receivable: 7 };
     let updatedCount = 0;
     const applyWalletPatch = function(rowIndex, patch) {
       if (!rowIndex || !patch || typeof patch !== 'object') return;
-      const fields = ['cash', 'bank', 'ewallet', 'receivable'];
+      const fields = ['cash', 'bank', 'momo', 'zalopay', 'receivable'];
       let changed = false;
       for (let i = 0; i < fields.length; i++) {
         const field = fields[i];
-        if (patch[field] === undefined || patch[field] === null) continue;
-        ctSheet.getRange(rowIndex, walletColumnByField[field]).setValue(Number(patch[field]) || 0);
+        // Legacy payloads only have ewallet; map it to Momo without touching ZaloPay.
+        const value = field === 'momo' && patch.momo === undefined ? patch.ewallet : patch[field];
+        if (value === undefined || value === null) continue;
+        ctSheet.getRange(rowIndex, walletColumnByField[field]).setValue(finiteNumber(value));
         changed = true;
       }
       if (changed) updatedCount++;

@@ -73,9 +73,13 @@ test('MoneyCalculatorInput: Calculator modal expression defaults to x1k and supp
 
 test('Privacy Mode: forceVisible=true returns raw formatted number for = Số tiền button', () => {
   setPrivacyMode(true);
-  assert.equal(formatNumberForSheet(500000), '••••••');
-  assert.equal(formatNumberForSheet(500000, false, true), '500,000');
-  assert.equal(formatNumberForSheet(-250000, false, true), '-250,000');
+  try {
+    assert.equal(formatNumberForSheet(500000), '••••••');
+    assert.equal(formatNumberForSheet(500000, false, true), '500,000');
+    assert.equal(formatNumberForSheet(-250000, false, true), '-250,000');
+  } finally {
+    setPrivacyMode(false);
+  }
 });
 
 test('csvParser: parseSheetNumber supports Vietnamese dot thousand separators', () => {

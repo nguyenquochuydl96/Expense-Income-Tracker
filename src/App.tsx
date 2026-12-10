@@ -83,6 +83,8 @@ import {
   discardPendingOperation,
   enqueuePendingOperation,
   replayPendingOperations,
+  resetFailedOperationsToPending,
+  rollbackDeletedRecord,
   type PendingOperation,
 } from './utils/syncStateUtils';
 import type { NewTransactionPayload } from './components/AddTransactionModal';
@@ -1315,8 +1317,13 @@ export default function App() {
       localStorage.setItem(SAVED_SHEET_URL_KEY, targetInput);
 
       // --- 1. REPLAY DURABLE OFFLINE MUTATIONS IN STRICT CREATION ORDER ---
+      // Network failures are retryable; conflicts remain blocked until the user resolves/discards them.
+      const retryableQueue = resetFailedOperationsToPending(pendingOperationsRef.current);
+      if (pendingOperationsRef.current.some((operation) => operation.status === 'failed')) {
+        setPendingOperations(retryableQueue);
+      }
       const pendingReplay = await replayPendingOperations(
-        pendingOperationsRef.current,
+        retryableQueue,
         async (operation) => {
           const payload = operation.payload as any;
           if (operation.kind === 'create') {
@@ -1495,6 +1502,11 @@ export default function App() {
             }
           }
         } finally {
+          if (pushedTxIds.size > 0) {
+            setPendingOperations((prev) => prev.filter((operation) =>
+              !pushedTxIds.has(operation.id.replace(/^create-/, ''))
+            ));
+          }
           setLocalNewRecords((prev) => {
             const remaining = prev
               .filter((r) => !pushedTxIds.has(r.id))
@@ -1583,7 +1595,14 @@ export default function App() {
       let liveTransfers: BudgetTransferRecord[] = [];
 
       if (isAppsScript) {
-        if (preloadedExpenses && preloadedIncome && preloadedTransfers && pushedTxIds.size === 0 && pushedBtIds.size === 0) {
+        if (
+          preloadedExpenses &&
+          preloadedIncome &&
+          preloadedTransfers &&
+          pendingReplay.completedIds.length === 0 &&
+          pushedTxIds.size === 0 &&
+          pushedBtIds.size === 0
+        ) {
           expensesRows = preloadedExpenses;
           incomeRows = preloadedIncome;
           liveTransfers = preloadedTransfers;
@@ -1998,7 +2017,24 @@ export default function App() {
       prev.map((r) => (r.id === updated.id ? updated : r))
     );
 
-    // 2. If already on Google Sheet
+    // 2. A local-only create has no rowIndex yet. Amend its existing create intent
+    // instead of queuing an impossible edit against row 0.
+    if (!updated.rowIndex && originalLocalRecord?.source === 'local_new' && !originalLocalRecord.syncedToSheet) {
+      setPendingOperations((prev) => prev.map((operation) =>
+        operation.id === `create-${updated.id}`
+          ? {
+              ...operation,
+              status: 'pending',
+              lastError: undefined,
+              payload: { ...operation.payload, record: updated },
+            }
+          : operation
+      ));
+      showToast('warning', `Đã cập nhật giao dịch chưa đồng bộ "${updated.purchaseItem}" trên máy.`);
+      return;
+    }
+
+    // 3. If already on Google Sheet
     if (updated.rowIndex && effectiveSheetId && (effectiveToken || isAppsScript)) {
       try {
         const expensesTab = sheetMeta?.expensesTab || 'Expenses';
@@ -2175,6 +2211,9 @@ export default function App() {
       setDeletingTransaction(null);
     } catch (err: any) {
       const errMsg = err?.message || 'Không thể xóa giao dịch trên Google Sheet.';
+      // The optimistic removal shifted rows in this tab. Restore both the target and
+      // those row indices before retaining a retryable delete operation.
+      setSheetRecords((prev) => rollbackDeletedRecord(prev, originalSheetRecord || target));
       queuePendingOperation({
         id: `delete-${target.id}`,
         kind: 'delete',
@@ -2205,7 +2244,7 @@ export default function App() {
       // Optimistically update only edited wallet fields; never replace the other owner's cache.
       setCheckTienData((prev) => {
         if (!prev || !Array.isArray(prev.formattedRows)) return prev;
-        const fieldIndex = { cash: 2, bank: 3, ewallet: 4, receivable: 6 } as const;
+        const fieldIndex = { cash: 2, bank: 3, ewallet: 4, momo: 4, zalopay: 5, receivable: 6 } as const;
         const nextRows = prev.formattedRows.map((row) => {
           const owner = (row[1] || '').trim().toLowerCase();
           const patch = owner === 'heo' ? effectivePatch.heo : (owner === 'mèo' || owner === 'meo' ? effectivePatch.meo : undefined);
@@ -2252,6 +2291,12 @@ export default function App() {
         if (!result.updated) {
           queueWalletPatch('failed', result.message || 'Không thể ghi ví Check tiền lên Sheet.');
           throw new Error(result.message || 'Không thể ghi ví Check tiền lên Sheet.');
+        }
+        // Remote write is confirmed: future syncs may safely accept the other device's wallet state.
+        try {
+          localStorage.removeItem('heomeo_wallets_local_edited_v1');
+        } catch {
+          // ignore storage errors
         }
       } catch (err: any) {
         console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
@@ -2367,10 +2412,13 @@ export default function App() {
   const handleExportCsv = () => {
     const header = 'Purchase Date,Category,Purchase Item,Amount,BE Corp,Credit,\r\n';
     const escapeCell = (val: string) => {
-      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-        return `"${val.replace(/"/g, '""')}"`;
+      const text = String(val ?? '');
+      // Spreadsheet programs execute leading formula characters when opening CSV.
+      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      if (safe.includes(',') || safe.includes('"') || safe.includes('\n')) {
+        return `"${safe.replace(/"/g, '""')}"`;
       }
-      return val;
+      return safe;
     };
 
     const body = allRecords

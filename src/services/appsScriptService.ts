@@ -14,7 +14,10 @@ export const DEFAULT_WEB_APP_URL = '';
 export interface WalletFields {
   cash: number;
   bank: number;
-  ewallet: number;
+  /** Legacy aggregate used only to migrate older local payloads. */
+  ewallet?: number;
+  momo?: number;
+  zalopay?: number;
   receivable: number;
 }
 
@@ -31,8 +34,17 @@ export type AppsScriptWalletPatch = Partial<{
 
 export function isAppsScriptUrl(url: string | null | undefined): boolean {
   if (!url) return false;
-  const clean = url.trim().toLowerCase();
-  return clean.includes('script.google.com') && (clean.includes('/macros/s/') || clean.includes('/exec'));
+  try {
+    const parsed = new URL(url.trim());
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'script.google.com' &&
+      parsed.pathname.startsWith('/macros/s/') &&
+      parsed.pathname.endsWith('/exec')
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function getStoredWebAppUrl(): string {

@@ -52,6 +52,18 @@ export function discardPendingOperation(
   return queue.filter((operation) => operation.id !== operationId);
 }
 
+/**
+ * Makes transient network failures eligible for the next replay attempt without
+ * weakening conflict safety. Conflicts require an explicit user decision.
+ */
+export function resetFailedOperationsToPending(queue: PendingOperation[]): PendingOperation[] {
+  return queue.map((operation) =>
+    operation.status === 'failed'
+      ? { ...operation, status: 'pending', lastError: undefined }
+      : operation
+  );
+}
+
 /** Replays serially and only removes operations after a confirmed success. */
 export async function replayPendingOperations(
   queue: PendingOperation[],

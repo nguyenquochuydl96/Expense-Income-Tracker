@@ -1046,6 +1046,7 @@ export async function moveTransactionOnSheet(
       txId: params.txId || params.record.txId,
       record: params.record,
       expectedSignature: params.expectedSignature,
+      expectedBefore: params.expectedBefore,
     });
     return { rowIndex: res?.rowIndex, deduplicated: res?.deduplicated };
   }
@@ -1138,7 +1139,9 @@ export async function updateCheckTienWalletsOnSheet(
   const fieldColumns: Record<keyof AppsScriptWalletPayload['heo'], string> = {
     cash: 'C',
     bank: 'D',
-    ewallet: 'E',
+    ewallet: 'E', // legacy payloads map their aggregate to Momo
+    momo: 'E',
+    zalopay: 'F',
     receivable: 'G',
   };
   const appendOwnerPatch = (
