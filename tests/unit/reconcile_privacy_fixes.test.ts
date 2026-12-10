@@ -114,10 +114,10 @@ test('Privacy Mode: Runway and Monthly Report use the shared masked formatter', 
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v9 after P0 sync hardening', () => {
+test('PWA: cache namespace advances to v10 after P1 consistency and mobile UX fixes', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v9'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v10'/);
 });

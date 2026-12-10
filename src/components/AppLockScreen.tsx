@@ -419,7 +419,11 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
   }, [mode, lockoutRemaining, pin, handlePressDigit, handleDeleteDigit, handleClearAll, handleSubmitCurrentPin]);
 
   const isLockedOut = mode === 'unlock' && lockoutRemaining > 0;
-  const dotCount = mode === 'setup_confirm' ? firstSetupPin.length : DEFAULT_PIN_LENGTH;
+  const dotCount = mode === 'setup_confirm'
+    ? firstSetupPin.length
+    : mode === 'unlock'
+    ? getConfiguredPinLength()
+    : DEFAULT_PIN_LENGTH;
 
   return (
     <div className="fixed inset-0 z-[9999] bg-gradient-to-b from-slate-950 via-indigo-950 to-slate-900 text-white flex flex-col items-center justify-center p-4 sm:p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] select-none">

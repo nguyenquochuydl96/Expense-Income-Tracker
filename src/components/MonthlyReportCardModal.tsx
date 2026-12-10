@@ -80,10 +80,10 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
     if (isSavingsCategory(r.category || '')) return true;
     const cleanItem = (r.purchaseItem || '').toLowerCase();
     return (
-      cleanItem.includes('tiết kiệm') ||
+      cleanItem.includes('gửi tiết kiệm') ||
+      cleanItem.includes('gửi tk') ||
       cleanItem.includes('chỉ vàng') ||
-      cleanItem.includes('cây vàng') ||
-      cleanItem.includes('gửi tk')
+      cleanItem.includes('cây vàng')
     );
   };
 
@@ -167,6 +167,7 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
     .filter(
       (r) =>
         r.sheetType === 'Expenses' &&
+        !isBudgetTransferRecord(r) &&
         r.isoDate &&
         r.isoDate >= beRange.startDate &&
         r.isoDate <= beRange.endDate
@@ -177,6 +178,7 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
     .filter(
       (r) =>
         r.sheetType === 'Expenses' &&
+        !isBudgetTransferRecord(r) &&
         r.isoDate &&
         r.isoDate >= creditRange.startDate &&
         r.isoDate <= creditRange.endDate

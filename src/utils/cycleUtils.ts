@@ -2,6 +2,8 @@
  * Utilities for calculating billing cycles for BE Corp and Credit Card statements
  */
 
+import { EXPENSE_CATEGORIES } from '../types/finance';
+
 export interface CycleRange {
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
@@ -103,23 +105,32 @@ export function filterExternalExpenseRecordsByDateRange<T extends {
 }
 
 /**
- * Detects whether an expense record is a Budget Transfer record
- * (either new standardized format "[Transfer] ..." or historical patterns like "Cho Mèo", "Heo cho", "Chuyển qua...", "Lấy từ...")
+ * Detects whether an expense record is a Budget Transfer record.
+ * Standardized [Transfer] records are always transfers. Historical free-text
+ * markers are deliberately narrower to avoid excluding genuine expenses.
  */
 export function isBudgetTransferRecord(r: {
   sheetType?: string;
+  category?: string;
   purchaseItem?: string;
   note?: string;
 }): boolean {
   if (r.sheetType !== 'Expenses') return false;
   const item = (r.purchaseItem || '').toLowerCase().trim();
   const note = (r.note || '').toLowerCase().trim();
+  const category = (r.category || '').trim().toLowerCase();
+  const knownCategoryMention = EXPENSE_CATEGORIES.some((candidate) =>
+    item.includes(candidate.toLowerCase())
+  );
 
-  if (item.startsWith('[transfer]') || note.includes('transfer budget') || note.startsWith('transfer:')) {
-    return true;
-  }
-  if (item.includes('chuyển qua') || item.includes('lấy từ')) return true;
-  if (item === 'cho mèo' || item === 'heo cho') return true;
+  if (item.startsWith('[transfer]')) return true;
+  if (note.includes('transfer budget') || note.startsWith('transfer:')) return true;
+
+  const hasHistoricalFundMarker = item.includes('chuyển qua') || item.includes('lấy từ');
+  if (hasHistoricalFundMarker && (knownCategoryMention || item.includes('quỹ'))) return true;
+
+  if (item === 'cho mèo' && category !== 'thú cưng') return true;
+  if (item === 'heo cho') return true;
 
   return false;
 }

@@ -1041,70 +1041,24 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                   </div>
                 </div>
 
-                {/* Stacked wide sub-cards for Heo & Mèo so MoneyCalculatorInput never clips or overlaps */}
-                <div className="space-y-3 mt-4">
-                  {/* Heo card */}
-                  <div className="p-3 sm:p-3.5 bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-rose-200 dark:border-rose-900/60 pb-1.5">
-                      <span className="text-xs font-bold text-rose-950 dark:text-rose-200 flex items-center gap-1.5">
-                        <span>🐷</span> Heo
-                      </span>
-                      <strong className="text-xs font-extrabold font-mono-tabular text-rose-950 dark:text-rose-200">
-                        {renderMoney(heoTotal)}
-                      </strong>
-                    </div>
-
-                    <div className="space-y-2 text-xs">
-                      {WALLET_FIELDS.map((f) => (
-                        <div key={f.key} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2.5">
-                          <span className="text-slate-700 dark:text-slate-300 font-semibold text-[11px] shrink-0">{f.label}:</span>
-                          <MoneyCalculatorInput
-                            value={wallets.heo[f.key] === 0 ? '' : formatNumberForSheet(wallets.heo[f.key], false, true)}
-                            onChange={(_str, num) => handleWalletChange('heo', f.key, num)}
-                            placeholder="0 ₫"
-                            size="sm"
-                            theme="rose"
-                            allowNegative={true}
-                            isPrivate={isPrivate}
-                            className="w-full sm:w-52 shrink-0"
-                            inputClassName={`text-right font-mono-tabular font-bold text-rose-950 dark:text-rose-200 ${isPrivate ? 'select-none blur-[4px] focus:blur-none transition-all' : ''}`}
-                          />
-                        </div>
-                      ))}
-                    </div>
+                {/* Reconcile stays concise: edit the detailed wallet sources in tab 02. */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                  <div className="p-3.5 rounded-xl bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60">
+                    <span className="text-xs font-bold text-rose-950 dark:text-rose-200">🐷 Tổng ví Heo</span>
+                    <strong className="block mt-1 text-lg font-extrabold font-mono-tabular text-rose-950 dark:text-rose-200">{renderMoney(heoTotal)}</strong>
                   </div>
-
-                  {/* Mèo card */}
-                  <div className="p-3 sm:p-3.5 bg-sky-50/50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 rounded-xl space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-sky-200 dark:border-sky-900/60 pb-1.5">
-                      <span className="text-xs font-bold text-sky-950 dark:text-sky-200 flex items-center gap-1.5">
-                        <span>🐱</span> Mèo
-                      </span>
-                      <strong className="text-xs font-extrabold font-mono-tabular text-sky-950 dark:text-sky-200">
-                        {renderMoney(meoTotal)}
-                      </strong>
-                    </div>
-
-                    <div className="space-y-2 text-xs">
-                      {WALLET_FIELDS.map((f) => (
-                        <div key={f.key} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2.5">
-                          <span className="text-slate-700 dark:text-slate-300 font-semibold text-[11px] shrink-0">{f.label}:</span>
-                          <MoneyCalculatorInput
-                            value={wallets.meo[f.key] === 0 ? '' : formatNumberForSheet(wallets.meo[f.key], false, true)}
-                            onChange={(_str, num) => handleWalletChange('meo', f.key, num)}
-                            placeholder="0 ₫"
-                            size="sm"
-                            theme="sky"
-                            allowNegative={true}
-                            isPrivate={isPrivate}
-                            className="w-full sm:w-52 shrink-0"
-                            inputClassName={`text-right font-mono-tabular font-bold text-sky-950 dark:text-sky-200 ${isPrivate ? 'select-none blur-[4px] focus:blur-none transition-all' : ''}`}
-                          />
-                        </div>
-                      ))}
-                    </div>
+                  <div className="p-3.5 rounded-xl bg-sky-50/50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60">
+                    <span className="text-xs font-bold text-sky-950 dark:text-sky-200">🐱 Tổng ví Mèo</span>
+                    <strong className="block mt-1 text-lg font-extrabold font-mono-tabular text-sky-950 dark:text-sky-200">{renderMoney(meoTotal)}</strong>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('accounts')}
+                  className="mt-3 min-h-[44px] w-full rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 px-3 text-xs font-bold text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors"
+                >
+                  Cập nhật số dư ví →
+                </button>
               </div>
 
               {/* Real Money Total */}

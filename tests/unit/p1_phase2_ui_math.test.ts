@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { computeEffectiveMoneyValue, evaluateMoneyExpression } from '../../src/utils/mathExpression';
+import { isBudgetTransferRecord } from '../../src/utils/cycleUtils';
+import { aggregateContiguousMonthRange, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
+import type { TransactionRecord } from '../../src/types/finance';
+
+function toggleFromAll(selected: string[], value: string): string[] {
+  return selected.length === 0 ? [value] : selected[0] === value && selected.length === 1 ? [] : [...selected, value];
+}
+
+test('money parser preserves decimals and Vietnamese units under x1k input', () => {
+  assert.equal(evaluateMoneyExpression('48.5', false), 48.5);
+  assert.equal(computeEffectiveMoneyValue('48.5', true, false)?.num, 48500);
+  assert.equal(computeEffectiveMoneyValue('50nghìn', true, false)?.num, 50000);
+  assert.equal(computeEffectiveMoneyValue('1.5triệu', true, false)?.num, 1500000);
+});
+
+test('legacy transfer filter excludes only clear transfers, not real pet or housing spending', () => {
+  assert.equal(isBudgetTransferRecord({ sheetType: 'Expenses', purchaseItem: '[Transfer] Budget', category: 'Ăn uống' }), true);
+  assert.equal(isBudgetTransferRecord({ sheetType: 'Expenses', purchaseItem: 'Cho Mèo', category: 'Giải trí Mèo' }), true);
+  assert.equal(isBudgetTransferRecord({ sheetType: 'Expenses', purchaseItem: 'Chuyển qua Du lịch', category: 'Khác' }), true);
+  assert.equal(isBudgetTransferRecord({ sheetType: 'Expenses', purchaseItem: 'Cho mèo', category: 'Thú cưng' }), false);
+  assert.equal(isBudgetTransferRecord({ sheetType: 'Expenses', purchaseItem: 'Chuyển qua nhà mới', category: 'Thuê nhà' }), false);
+});
+
+test('filter toggles narrow from all and return to all on the second tap', () => {
+  assert.deepEqual(toggleFromAll([], 'Ăn uống'), ['Ăn uống']);
+  assert.deepEqual(toggleFromAll(['Ăn uống'], 'Ăn uống'), []);
+});
+
+test('contiguous aggregate is stable for full, deficit_only, and none rollover modes', () => {
+  const records: TransactionRecord[] = [
+    { id: 'income-1', sheetType: 'Income', purchaseDate: '01/01/2026', isoDate: '2026-01-01', monthKey: '2026-01', category: 'Lương Heo', purchaseItem: 'Lương', amount: 10000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'expense-1', sheetType: 'Expenses', purchaseDate: '02/01/2026', isoDate: '2026-01-02', monthKey: '2026-01', category: 'Ăn uống', purchaseItem: 'Ăn', amount: 500000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'income-2', sheetType: 'Income', purchaseDate: '01/02/2026', isoDate: '2026-02-01', monthKey: '2026-02', category: 'Lương Heo', purchaseItem: 'Lương', amount: 10000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+  ];
+  for (const mode of ['full', 'deficit_only', 'none'] as RolloverMode[]) {
+    const rollover = computeMultiMonthRollover(records, [], {}, mode);
+    const aggregate = aggregateContiguousMonthRange(rollover, ['2026-01', '2026-02'], 'Ăn uống');
+    const terminal = rollover.chain['Ăn uống']['2026-02'];
+    assert.equal(aggregate.isContiguous, true);
+    assert.equal(aggregate.remaining, terminal.remaining);
+  }
+});

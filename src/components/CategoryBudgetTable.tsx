@@ -400,10 +400,11 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
         const matchesCategory = activeCategories.includes(bt.toCategory) || activeCategories.includes(bt.fromCategory);
         if (!matchesCategory) return false;
         if (selectedMonth === 'ALL') return true;
-        return bt.monthKey === selectedMonth;
+        const selectedSet = new Set(selectedMonths || [selectedMonth]);
+        return selectedSet.has(bt.monthKey);
       })
       .sort((a, b) => (b.isoDate || '').localeCompare(a.isoDate || ''));
-  }, [budgetTransfers, activeCategories, selectedMonth]);
+  }, [budgetTransfers, activeCategories, selectedMonth, selectedMonths]);
 
   // Handlers for editing percentages
   const handleStartEdit = () => {
@@ -703,6 +704,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
           {/* Smart Living Runway Forecast Widget */}
           <DailyLivingRunwayWidget
             selectedMonth={selectedMonth}
+            selectedMonthsCount={selectedMonth === 'ALL' ? 0 : (selectedMonths?.length || 1)}
             items={currentViewStats.items}
             onSelectCategory={onSelectCategory}
             selectedCategory={selectedCategory}

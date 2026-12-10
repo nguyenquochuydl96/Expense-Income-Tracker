@@ -181,10 +181,11 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = React.memo(({
     const sorted = Array.from(map.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
     return sorted.map((m) => ({
       ...m,
-      effectiveIncome: m.income > 0 ? m.income : monthlyBaseIncome,
+      // A month without actual Income rows is zero income, not an invented baseline.
+      effectiveIncome: m.income,
       hasSheetIncome: m.income > 0,
     }));
-  }, [allRecords, monthlyBaseIncome]);
+  }, [allRecords]);
 
   // Helper to draw SVG donut arc
   const describeArc = (

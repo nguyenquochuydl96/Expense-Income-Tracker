@@ -98,16 +98,15 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     // Không tự cập nhật BE Corp hay Tín dụng
   };
 
-  // Handler khi nhập BE Corp: mặc định đồng bộ luôn sang "Số tiền chi"
+  // A payment source may prefill only an empty amount; edits never erase the expense.
   const handleBeCorpChange = (val: string) => {
     setBeCorpStr(val);
-    setAmountStr(val);
+    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
   };
 
-  // Handler khi nhập Quẹt thẻ Credit: mặc định đồng bộ luôn sang "Số tiền chi"
   const handleCreditChange = (val: string) => {
     setCreditStr(val);
-    setAmountStr(val);
+    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

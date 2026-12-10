@@ -60,19 +60,24 @@ export const TransactionMobileCard: React.FC<TransactionRowProps> = React.memo((
   const isPrivate = propIsPrivate !== undefined ? propIsPrivate : hookIsPrivate;
   const isIncome = rec.sheetType === 'Income';
   return (
-    <div className="p-3.5 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-all rounded-xl">
+    <div
+      onClick={() => onEditTransaction?.(rec)}
+      className="p-3.5 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-all rounded-xl"
+    >
       {/* Header: Date, Category badge, Sheet type */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <CategoryBadge
-            category={rec.category}
-            onClick={() =>
-              onSelectCategory(
-                selectedCategory === rec.category ? 'ALL' : rec.category
-              )
-            }
-            compact
-          />
+          <div onClick={(event) => event.stopPropagation()}>
+            <CategoryBadge
+              category={rec.category}
+              onClick={() =>
+                onSelectCategory(
+                  selectedCategory === rec.category ? 'ALL' : rec.category
+                )
+              }
+              compact
+            />
+          </div>
           <span className="text-[11px] font-mono-tabular text-slate-500 dark:text-slate-400 shrink-0">
             {rec.purchaseDate}
           </span>
@@ -146,7 +151,10 @@ export const TransactionMobileCard: React.FC<TransactionRowProps> = React.memo((
           {onEditTransaction && (
             <button
               type="button"
-              onClick={() => onEditTransaction(rec)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onEditTransaction(rec);
+              }}
               aria-label={`Chỉnh sửa giao dịch: ${rec.purchaseItem}`}
               className="min-h-[44px] px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-sky-100 dark:bg-slate-800 dark:hover:bg-sky-950/60 hover:text-sky-700 dark:hover:text-sky-300 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60"
             >
@@ -157,7 +165,10 @@ export const TransactionMobileCard: React.FC<TransactionRowProps> = React.memo((
           {onDeleteTransaction && (
             <button
               type="button"
-              onClick={() => onDeleteTransaction(rec)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDeleteTransaction(rec);
+              }}
               aria-label={`Xóa giao dịch: ${rec.purchaseItem}`}
               className="min-h-[44px] px-3.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 ml-1 focus-visible:ring-2 focus-visible:ring-teal-500/60"
             >

@@ -153,22 +153,16 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
         </div>
       </div>
 
-      {/* Embedded Full-Width Segmented Cashflow Ratio Bar */}
-      <div>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] mb-2 flex items-center justify-between">
-          <span>Tỷ lệ phân bổ chi trả thực tế</span>
-          <span className="font-mono-tabular">100% dòng tiền</span>
-        </div>
-        <CashflowSegmentedBar
-          income={income}
-          livingExpense={livingExpense}
-          savings={savingsExpense}
-          beCorp={beCorpCycleTotal}
-          credit={creditCycleTotal}
-          netBalance={netBalance}
-          totalExpense={totalExpense}
-        />
-      </div>
+      {/* Flat allocation detail; its three segments are normalized to one 100% track. */}
+      <CashflowSegmentedBar
+        income={income}
+        livingExpense={livingExpense}
+        savings={savingsExpense}
+        beCorp={beCorpCycleTotal}
+        credit={creditCycleTotal}
+        netBalance={netBalance}
+        totalExpense={totalExpense}
+      />
     </div>
   );
 });

@@ -370,7 +370,9 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(calcSrc.includes('×1k {calcAutoThousands ?')).toBe(true);
     expect(calcSrc.includes('pr-[5rem] sm:pr-[4.75rem]')).toBe(true);
     expect(calcSrc.includes('pr-[5.5rem] sm:pr-[5rem]')).toBe(true);
-    expect(calcSrc.includes(',000 ₫')).toBe(false);
+    // ×1k guidance must be explicit, while the old ambiguous 50,000 example is gone.
+    expect(calcSrc.includes("'Nhập 50 = 50,000 ₫'")).toBe(true);
+    expect(calcSrc.includes('placeholder="VD: 50,000"')).toBe(false);
 
     const addModalSrc = readProjectFile('src/components/AddTransactionModal.tsx');
     expect(addModalSrc.includes('grid-cols-1 sm:grid-cols-2 gap-3')).toBe(true);

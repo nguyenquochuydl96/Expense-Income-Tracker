@@ -64,7 +64,7 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
 }) => {
   const { isPrivate: hookIsPrivate } = usePrivacyMode();
   const _effectiveIsPrivate = propIsPrivate !== undefined ? propIsPrivate : hookIsPrivate;
-  const [isExpanded, setIsExpanded] = useState<boolean>(true);
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
 
   // Fallback target month if 'ALL' is selected

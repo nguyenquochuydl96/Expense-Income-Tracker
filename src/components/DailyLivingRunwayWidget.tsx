@@ -28,6 +28,8 @@ export interface DailyCategoryStat {
 
 export interface DailyLivingRunwayWidgetProps {
   selectedMonth: string;
+  /** Daily pace is meaningful only for one calendar month. */
+  selectedMonthsCount?: number;
   items: DailyCategoryStat[];
   onSelectCategory?: (category: string) => void;
   selectedCategory?: string;
@@ -47,6 +49,7 @@ const DEFAULT_LIVING_CATEGORIES = [
 
 export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = React.memo(({
   selectedMonth,
+  selectedMonthsCount = selectedMonth === 'ALL' ? 2 : 1,
   items,
   onSelectCategory,
   selectedCategory = 'ALL',
@@ -56,6 +59,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
   const _effectiveIsPrivate = propIsPrivate !== undefined ? propIsPrivate : hookIsPrivate;
   const renderMoney = (amount: number, forceSign = false) =>
     _effectiveIsPrivate ? formatMaskedCurrency(amount, forceSign) : formatCurrency(amount, forceSign);
+  const isAggregatePeriod = selectedMonth === 'ALL' || selectedMonthsCount !== 1;
   // State: Danh sách danh mục được chọn làm "Hằng ngày"
   const [livingCategories, setLivingCategories] = useState<string[]>(() => {
     try {
@@ -174,10 +178,13 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
     const pctUsed = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
 
     const { elapsedDays, remainingDays } = dateMetrics;
+    const isAggregatePeriod = selectedMonth === 'ALL' || selectedMonthsCount !== 1;
 
-    const burnRateDaily = elapsedDays > 0 ? Math.round(totalSpent / elapsedDays) : 0;
-    const safeDailyAllowance =
-      remainingDays > 0 ? Math.max(0, Math.round(totalRemaining / remainingDays)) : 0;
+    // Never divide a multi-month aggregate by one month's days.
+    const burnRateDaily = !isAggregatePeriod && elapsedDays > 0 ? Math.round(totalSpent / elapsedDays) : 0;
+    const safeDailyAllowance = !isAggregatePeriod && remainingDays > 0
+      ? Math.max(0, Math.round(totalRemaining / remainingDays))
+      : 0;
 
     const diff = safeDailyAllowance - burnRateDaily;
     const isPacingSafe = diff >= 0;
@@ -300,7 +307,9 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
               <Calendar className="w-3 h-3 text-slate-400" />
               <span>
-                {dateMetrics.isPast ? (
+                {isAggregatePeriod ? (
+                  `Đang tổng hợp ${selectedMonth === 'ALL' ? 'tất cả các tháng' : `${selectedMonthsCount} tháng`} · không tính hạn mức theo ngày.`
+                ) : dateMetrics.isPast ? (
                   `Tháng ${dateMetrics.month}/${dateMetrics.year} đã kết thúc (${dateMetrics.daysInMonth} ngày).`
                 ) : dateMetrics.isFuture ? (
                   `Tháng ${dateMetrics.month}/${dateMetrics.year} chưa bắt đầu (${dateMetrics.daysInMonth} ngày).`

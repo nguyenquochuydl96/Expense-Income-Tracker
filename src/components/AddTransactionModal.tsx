@@ -28,7 +28,7 @@ export interface NewTransactionPayload {
   note?: string;
 }
 
-const QUICK_EXPENSE_CHIPS = ['Ăn uống', 'Shopping', 'Điện thoại/Xăng xe', 'Giải trí Heo', 'Tiết kiệm'] as const;
+const QUICK_EXPENSE_CHIPS = ['Ăn uống', 'Shopping', 'Điện thoại/Xăng xe', 'Giải trí Heo', 'Giải trí Mèo', 'Thú cưng', 'Tiết kiệm'] as const;
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -179,6 +179,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [amountStr, setAmountStr] = useState<string>('');
   const [beCorpStr, setBeCorpStr] = useState<string>('');
   const [creditStr, setCreditStr] = useState<string>('');
+  const [showBeCorp, setShowBeCorp] = useState<boolean>(false);
+  const [showCredit, setShowCredit] = useState<boolean>(false);
   const [note, setNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -240,6 +242,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             ? formatNumberForSheet(initialPreset.credit, false, true)
             : ''
         );
+        setShowBeCorp(Boolean(initialPreset.beCorp));
+        setShowCredit(Boolean(initialPreset.credit));
         setNote(initialPreset.note || '');
       } else {
         // Reset cleanly to default form with TODAY'S date and default category
@@ -251,6 +255,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         setAmountStr('');
         setBeCorpStr('');
         setCreditStr('');
+        setShowBeCorp(false);
+        setShowCredit(false);
         setNote('');
       }
     }
@@ -339,16 +345,15 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     // vì không phải giao dịch nào cũng dùng BE hay tín dụng
   };
 
-  // Handler khi nhập BE Corp: mặc định đồng bộ luôn sang "Số tiền chi"
+  // A payment source may prefill an empty expense, but never overwrite a real expense amount.
   const handleBeCorpChange = (val: string) => {
     setBeCorpStr(val);
-    setAmountStr(val);
+    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
   };
 
-  // Handler khi nhập Quẹt thẻ Credit: mặc định đồng bộ luôn sang "Số tiền chi"
   const handleCreditChange = (val: string) => {
     setCreditStr(val);
-    setAmountStr(val);
+    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
   };
 
   const parsedAmount = parseSheetNumber(amountStr);
@@ -699,9 +704,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
             </div>
           ) : (
-            <>
-          {/* Row 1: Purchase Date & Category */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="flex flex-col gap-4">
+          {/* Category chips and selector */}
+          <div className="order-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Ngày giao dịch
@@ -894,7 +899,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             )}
           </div>
 
-          {/* Row 3: Amounts */}
+          {/* Amount is first for one-hand expense/income entry. */}
+          <div className="order-1">
           {sheetType === 'Expenses' ? (
             /* Khi là Chi tiêu: Số tiền chi rộng toàn hàng trên, BE Corp & Credit 2 cột rộng rãi bên dưới */
             <div className="space-y-3">
@@ -917,11 +923,16 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   size="md"
                   allowNegative={true}
                   required
+                  autoFocus
                 />
               </div>
 
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setShowBeCorp((shown) => !shown)} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showBeCorp ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>BE Corp {showBeCorp ? '✓' : '+'}</button>
+                <button type="button" onClick={() => setShowCredit((shown) => !shown)} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showCredit ? 'bg-indigo-100 border-indigo-400 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>Credit {showCredit ? '✓' : '+'}</button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                {showBeCorp && <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1 min-w-0">
                       <span className="shrink-0">BE Corp</span>
@@ -953,9 +964,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     size="md"
                     allowNegative={true}
                   />
-                </div>
+                </div>}
 
-                <div>
+                {showCredit && <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1 min-w-0">
                       <span className="shrink-0">Quẹt thẻ Credit</span>
@@ -987,7 +998,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     size="md"
                     allowNegative={true}
                   />
-                </div>
+                </div>}
               </div>
             </div>
           ) : (
@@ -1014,6 +1025,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               />
             </div>
           )}
+          </div>
 
           {/* Row 4: Ghi chú */}
           <div>
@@ -1035,7 +1047,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           )}
 
-            </>
+            </div>
           )}
 
           {/* Actions */}

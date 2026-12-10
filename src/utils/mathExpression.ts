@@ -16,10 +16,12 @@ export function isExpression(input: string): boolean {
  */
 export function hasExplicitUnit(input: string): boolean {
   if (!input || typeof input !== 'string') return false;
+  // Keep legacy unaccented "nghin/ngan" plain-number behavior for existing
+  // imports; mobile input supports the actual Vietnamese spellings nghìn/ngàn.
   return (
-    /\b(k|nghin|nghìn|ngan|ngàn|tr|trieu|triệu|m)\b/i.test(input) ||
-    /(\d+)\s*(tr|trieu|triệu|m|k|nghin|nghìn|ngan|ngàn)\b/i.test(input) ||
-    /(\d+)\s*(tr|trieu|m)\s*(\d+)\b/i.test(input)
+    /\b(k|nghìn|ngàn|tr|trieu|triệu|m)\b/i.test(input) ||
+    /(\d+)\s*(tr|trieu|triệu|m|k|nghìn|ngàn)\b/i.test(input) ||
+    /(\d+)\s*(tr|trieu|triệu|m)\s*(\d+)\b/i.test(input)
   );
 }
 
@@ -48,7 +50,7 @@ export function preprocessExpression(expr: string): string | null {
   if (!s) return null;
 
   // 1. Spoken Vietnamese format: e.g. 1tr5 -> (1.5*1000000), 2tr2 -> (2.2*1000000)
-  s = s.replace(/(\d+)\s*(tr|trieu|m)\s*(\d+)\b/gi, '($1.$3*1000000)');
+  s = s.replace(/(\d+)\s*(tr|trieu|triệu|m)\s*(\d+)\b/gi, '($1.$3*1000000)');
 
   // 2. Million (tr, trieu, m) e.g., '1.5tr', '1,5tr', '2tr', '2m'
   s = s.replace(/(\d+),(\d+)\s*(tr|trieu|m)\b/gi, '($1.$2*1000000)');
@@ -145,12 +147,20 @@ export function evaluateMoneyExpression(expr: string, shouldRound: boolean = tru
   s = s.replace(/[+\-*/xX×÷:\s]+$/, '');
   if (!s) return null;
 
-  // If already just a plain or comma-formatted number, parse it
+  // Keep true decimal literals intact (48.5 / 48,5); only strip separators
+  // when they form a real 3-digit thousands group (1.500.000 / 50,000).
   if (!isExpression(s)) {
-    const cleanDigits = s.replace(/[^0-9-]/g, '');
-    if (!cleanDigits || cleanDigits === '-') return null;
-    const n = parseInt(cleanDigits, 10);
-    return Number.isFinite(n) ? n : null;
+    // Preserve the legacy unaccented nghin/ngan import behavior (numeric prefix
+    // only). Accented nghìn/ngàn is handled as a real ×1,000 input unit above.
+    const legacyUnit = s.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*(nghin|ngan)\s*$/i);
+    const candidate = legacyUnit ? legacyUnit[1] : s;
+    const normalized = candidate
+      .replace(/(?<=\d)\.(?=\d{3}(?:\.|\b))/g, '')
+      .replace(/(?<=\d),(?=\d{3}(?:,|\b))/g, '')
+      .replace(',', '.');
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(normalized)) return null;
+    const n = Number(normalized);
+    return Number.isFinite(n) ? (shouldRound ? Math.round(n) : n) : null;
   }
 
   const prep = preprocessExpression(s);
@@ -477,7 +487,9 @@ export function computeEffectiveMoneyValue(
   let evaluated: number | null = null;
   let alreadyScaled = false;
 
-  if (isExpression(text)) {
+  // Explicit units such as “50nghìn” / “1.5triệu” must use the expression
+  // preprocessor even though they contain no arithmetic operator.
+  if (isExpression(text) || hasUnit) {
     if (isAutoThousands && (hasUnit || hasSeparators)) {
       evaluated = evaluateMixedAutoThousands(text);
       if (evaluated !== null) {

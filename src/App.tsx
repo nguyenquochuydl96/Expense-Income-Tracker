@@ -91,6 +91,8 @@ import type { NewTransactionPayload } from './components/AddTransactionModal';
 import {
   DEFAULT_CATEGORY_PERCENTAGES,
   computeMultiMonthRollover,
+  aggregateContiguousMonthRange,
+  normalizeSelectedRolloverMonths,
   SAVED_CATEGORY_PERCENTAGES_KEY,
   SAVED_ROLLOVER_MODE_KEY,
   type RolloverMode,
@@ -793,9 +795,10 @@ export default function App() {
 
   const handleToggleCategory = useCallback(
     (cat: string) => {
+      // From “Tất cả”, a tap narrows to exactly that category instead of
+      // counterintuitively excluding it from an implicit full selection.
       if (isAllCategoriesSelected) {
-        const remaining = allCategories.filter((c) => c !== cat);
-        setSelectedCategories(remaining.length > 0 ? remaining : [allCategories[0]]);
+        setSelectedCategories([cat]);
         return;
       }
       if (selectedCategories.includes(cat)) {
@@ -905,9 +908,10 @@ export default function App() {
   const handleToggleMonth = useCallback((mKey: string) => {
     userHasManuallySelectedMonthRef.current = true;
     setSelectedMonths((prev) => {
+      // From “Tất cả”, a tap selects just that month; another tap on the only
+      // selected month returns to the full-range state.
       if (prev.length === 0 || prev.includes('ALL') || prev.length >= availableMonths.length) {
-        const remaining = availableMonths.filter((m) => m !== mKey);
-        return remaining.length > 0 ? remaining : [availableMonths[0]];
+        return [mKey];
       }
       if (prev.includes(mKey)) {
         const next = prev.filter((m) => m !== mKey);
@@ -984,7 +988,7 @@ export default function App() {
 
     if (isAllMonthsSelected) {
       for (const r of allRecords) {
-        if (r.sheetType === 'Expenses') {
+        if (r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)) {
           if (r.beCorp !== 0) {
             beCorpCycleTotal += r.beCorp;
             beCorpCount += 1;
@@ -1001,7 +1005,7 @@ export default function App() {
       const creditRanges = selectedMonths.map((m) => getBillingCycleRange(m, creditStartDay, creditEndDay));
 
       for (const r of allRecords) {
-        if (r.sheetType === 'Expenses') {
+        if (r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)) {
           if (
             r.beCorp !== 0 &&
             beRanges.some((rng) => r.isoDate >= rng.startDate && r.isoDate <= rng.endDate)
@@ -1106,6 +1110,11 @@ export default function App() {
       : [selectedMonth !== 'ALL' ? selectedMonth : defaultLatestMonth];
     const targetMonths = [...rawTargetMonths].sort((a, b) => a.localeCompare(b));
 
+    const normalizedRange = normalizeSelectedRolloverMonths(rolloverResult, targetMonths);
+    // Match CategoryBudgetTable exactly: non-contiguous month selections have no
+    // fabricated aggregate carryover/balance.
+    if (!normalizedRange.isContiguous) return null;
+
     let totalEffectiveBudget = 0;
     let totalBaseBudget = 0;
     let totalCarryover = 0;
@@ -1117,58 +1126,21 @@ export default function App() {
     let totalPercentage = 0;
 
     for (const cat of targetCategories) {
-      // In multi-month view, carryover is taken from the initial month of the range
-      const firstMonth = targetMonths[0];
-      const initialCatStats = rolloverResult.chain[cat]?.[firstMonth];
-      const initialCarryover = initialCatStats ? initialCatStats.carryover : 0;
-      totalCarryover += initialCarryover;
-
-      let catBaseBudget = 0;
-      let catNetTransfer = 0;
-      let catSpent = 0;
-      let catCount = 0;
-      let catPercentageSum = 0;
-
-      for (const m of targetMonths) {
-        const catStats = rolloverResult.chain[cat]?.[m];
-        if (catStats) {
-          catBaseBudget += catStats.baseBudget;
-          catNetTransfer += catStats.netTransfer;
-          catSpent += catStats.spent;
-          catCount += catStats.txCount;
-          catPercentageSum += catStats.percentage;
-        } else {
-          const mIncome = kpiStats.effectiveIncome;
-          const defPct = DEFAULT_CATEGORY_PERCENTAGES[cat] ?? 0;
-          catBaseBudget += Math.round((mIncome * defPct) / 100);
-          catPercentageSum += defPct;
-        }
-      }
-
-      // Sum beCorp and credit directly from period records for this category
+      const range = aggregateContiguousMonthRange(rolloverResult, targetMonths, cat);
+      const firstMonth = range.orderedMonths[0];
+      const firstStats = firstMonth ? rolloverResult.chain[cat]?.[firstMonth] : undefined;
       const catRecords = periodRecords.filter(
         (r) => r.category === cat && r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)
       );
-      const beCorp = catRecords.reduce((s, r) => s + r.beCorp, 0);
-      const credit = catRecords.reduce((s, r) => s + r.credit, 0);
-
-      // Fallback spent/count to filtered records if not tracked in chain
-      if (catCount === 0 && catRecords.length > 0) {
-        catSpent = catRecords.reduce((s, r) => s + r.amount, 0);
-        catCount = catRecords.length;
-      }
-
-      const catEffectiveBudget = catBaseBudget + initialCarryover + catNetTransfer;
-      const catAvgPercentage = targetMonths.length > 0 ? catPercentageSum / targetMonths.length : 0;
-
-      totalEffectiveBudget += catEffectiveBudget;
-      totalBaseBudget += catBaseBudget;
-      totalNetTransfer += catNetTransfer;
-      totalSpent += catSpent;
-      totalBeCorp += beCorp;
-      totalCredit += credit;
-      totalCount += catCount;
-      totalPercentage += catAvgPercentage;
+      totalEffectiveBudget += range.effectiveBudget;
+      totalBaseBudget += range.baseBudget;
+      totalCarryover += range.carryover;
+      totalNetTransfer += range.netTransfer;
+      totalSpent += range.spent;
+      totalCount += range.txCount;
+      totalPercentage += firstStats?.percentage ?? (DEFAULT_CATEGORY_PERCENTAGES[cat] ?? 0);
+      totalBeCorp += catRecords.reduce((sum, r) => sum + r.beCorp, 0);
+      totalCredit += catRecords.reduce((sum, r) => sum + r.credit, 0);
     }
 
     const remaining = totalEffectiveBudget - totalSpent;
@@ -2623,12 +2595,12 @@ export default function App() {
                 {isPrivate ? (
                   <>
                     <EyeOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span className="inline text-xs font-semibold">Đang ẩn</span>
+                    <span className="hidden sm:inline text-xs font-semibold">Đang ẩn</span>
                   </>
                 ) : (
                   <>
                     <Eye className="w-4 h-4 text-[var(--muted)] shrink-0" />
-                    <span className="inline text-xs font-semibold">Ẩn số</span>
+                    <span className="hidden sm:inline text-xs font-semibold">Ẩn số</span>
                   </>
                 )}
               </button>
@@ -2735,7 +2707,7 @@ export default function App() {
             />
 
             {/* Filter 2: Multi-Category Picker Dropdown (Only show on dashboard and ledger tabs) */}
-            {(activeTab === 'dashboard' || activeTab === 'ledger') && (
+            {activeTab === 'dashboard' && (
               <MultiCategoryPickerDropdown
                 allCategories={allCategories}
                 selectedCategories={isAllCategoriesSelected ? allCategories : selectedCategories}

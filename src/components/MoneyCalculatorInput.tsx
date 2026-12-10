@@ -220,8 +220,13 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
         onChange('', 0);
         return;
       }
-      // If user typed an expression or plain number in x1k mode, preserve consistent representation
-      if (isAutoThousands && Math.abs(effective.num) % 100 === 0 && !hasExplicitUnit(text) && !hasThousandSeparator(text)) {
+      // Decimal input is committed as a formatted amount, so turn off x1k before
+      // the next blur can interpret that formatted value as another shorthand entry.
+      const isDecimalInput = !hasThousandSeparator(text) && /[.,]\d+/.test(text);
+      if (isAutoThousands && isDecimalInput) {
+        setIsAutoThousands(false);
+        setText(effective.formatted);
+      } else if (isAutoThousands && Math.abs(effective.num) % 100 === 0 && !hasExplicitUnit(text) && !hasThousandSeparator(text)) {
         setText(String(effective.num / 1000));
       } else if (
         isAutoThousands &&
@@ -454,6 +459,8 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
     size === 'xs' || size === 'sm'
       ? 'pr-[5rem] sm:pr-[4.75rem]'
       : 'pr-[5.5rem] sm:pr-[5rem]';
+  const inputPlaceholder = isAutoThousands ? 'Nhập 50 = 50,000 ₫' : placeholder;
+  const showLivePreview = !(isPrivate && !isFocused) && liveEffective !== null && isExpression(text);
 
   return (
     <div className={`relative inline-block w-full ${className}`}>
@@ -464,12 +471,13 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
           id={id}
           name={name}
           type="text"
+          inputMode="decimal"
           value={isPrivate && !isFocused && text.trim() !== '' ? '••••••' : text}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          placeholder={placeholder}
+          placeholder={inputPlaceholder}
           disabled={disabled}
           required={required}
           title={title}
@@ -515,15 +523,19 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
         </div>
       </div>
 
-      {/* Floating Live Expression Preview Badge */}
-      {!(isPrivate && !isFocused) && liveEffective !== null && isExpression(text) && (
-        <div
-          onClick={handleCommit}
-          className={`absolute left-0 -bottom-6 z-20 flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-mono-tabular font-semibold rounded-md border shadow-xs cursor-pointer animate-in fade-in zoom-in-95 duration-100 ${styleTheme.badge}`}
-          title="Bấm vào đây hoặc nhấn Enter để áp dụng kết quả"
-        >
-          <span>🧮 = {liveEffective.formatted} ₫</span>
-          <CornerDownLeft className="w-2.5 h-2.5 opacity-60" />
+      {/* In-flow preview reserves its own space instead of overlapping the next label. */}
+      {showLivePreview && (
+        <div className="mt-1.5 min-h-5">
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={handleCommit}
+            className={`flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-mono-tabular font-semibold rounded-md border shadow-xs cursor-pointer animate-in fade-in zoom-in-95 duration-100 ${styleTheme.badge}`}
+            title="Bấm vào đây hoặc nhấn Enter để áp dụng kết quả"
+          >
+            <span>🧮 = {liveEffective.formatted} ₫</span>
+            <CornerDownLeft className="w-2.5 h-2.5 opacity-60" />
+          </button>
         </div>
       )}
 

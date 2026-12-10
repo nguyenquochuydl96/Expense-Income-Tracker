@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { CreditCard, Wallet, ArrowUpRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { CreditCard, Wallet, ArrowUpRight, ShieldCheck } from 'lucide-react';
 import { AnimatedCurrency } from './AnimatedCurrency';
 
 export interface KinloBankAccountsCardProps {
@@ -194,21 +194,12 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
         </div>
       </div>
 
-      {/* Bottom Mini Status Chips (Kinlo Card Foot) */}
-      <div className="relative z-10 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      {/* Bottom status: daily spending guidance lives exclusively in Runway. */}
+      <div className="relative z-10 pt-3 border-t border-white/10 text-[11px]">
         <div className="flex items-center gap-1.5 text-teal-100/80">
           <ShieldCheck className="w-3.5 h-3.5 text-teal-300 shrink-0" />
           <span>Đối soát định kỳ với Google Sheet</span>
         </div>
-
-        {dailySafeSpend > 0 && (
-          <div className="flex items-center gap-1 font-mono-tabular text-emerald-300 font-semibold">
-            <Sparkles className="w-3 h-3 text-emerald-300" />
-            <span>
-              Hạn mức: <AnimatedCurrency value={dailySafeSpend} currencySuffix=" ₫/ngày" />
-            </span>
-          </div>
-        )}
       </div>
     </div>
   );
