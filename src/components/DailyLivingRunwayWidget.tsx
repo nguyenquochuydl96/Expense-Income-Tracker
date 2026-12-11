@@ -288,7 +288,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
   };
 
   return (
-    <div className="mb-5 bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs transition-all">
+    <div className="mb-5 bg-transparent sm:bg-white sm:dark:bg-slate-900/90 rounded-2xl border-0 sm:border sm:border-slate-200/90 sm:dark:border-slate-800 p-0 sm:p-5 shadow-none sm:shadow-xs transition-all">
       {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
@@ -298,7 +298,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-1.5">
-                <span>Dự Báo Chi Tiêu Hằng Ngày &amp; Hạn Mức An Toàn</span>
+                <span>Hạn mức chi hằng ngày</span>
               </h3>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200">
                 {dailyItems.length} danh mục thường nhật
@@ -364,7 +364,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
               <div className="flex items-center justify-between text-xs text-teal-800 dark:text-teal-300 font-semibold mb-1">
                 <span className="flex items-center gap-1.5">
                   <Zap className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                  <span>Hạn mức an toàn hôm nay:</span>
+                  <span>Hạn mức/ngày</span>
                 </span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
                   {dateMetrics.isPast ? 'Đã kết thúc' : dateMetrics.remainingDays > 0 ? `${dateMetrics.remainingDays} ngày tới` : 'Hết kỳ'}
@@ -391,7 +391,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
               <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200 font-semibold mb-1">
                 <span className="flex items-center gap-1.5">
                   <Flame className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Tốc độ tiêu thực tế:</span>
+                  <span>Tốc độ chi</span>
                 </span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                   {dateMetrics.elapsedDays} ngày qua
@@ -433,7 +433,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
               <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200 font-semibold mb-1">
                 <span className="flex items-center gap-1.5">
                   <Wallet className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-                  <span>Tiến độ quỹ thường nhật:</span>
+                  <span>Quỹ thường nhật</span>
                 </span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                   {summary.pctUsed.toFixed(1)}%
@@ -526,8 +526,8 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
           {/* Grid of Individual Daily Living Categories */}
           <div>
             <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 flex items-center justify-between">
-              <span>Chi tiết từng quỹ sinh hoạt hằng ngày:</span>
-              <span className="text-[10px] text-slate-400 font-normal">
+              <span>Chi tiết quỹ hằng ngày</span>
+              <span className="hidden sm:inline text-[10px] text-slate-400 font-normal">
                 Bấm vào thẻ để lọc danh sách chi tiêu bên dưới
               </span>
             </div>
@@ -549,25 +549,25 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                 if (item.remaining <= 0) {
                   statusBadge = {
                     type: 'danger',
-                    label: 'Đã bội chi',
+                    label: 'Bội chi',
                     runwayText: `Âm ${renderMoney(Math.abs(item.remaining))}`,
                   };
                 } else if (dateMetrics.isPast) {
                   statusBadge = {
                     type: 'safe',
-                    label: 'Tháng đã kết thúc',
+                    label: 'Đã chốt',
                     runwayText: `Còn dư: +${renderMoney(item.remaining)}`,
                   };
                 } else if (dateMetrics.isFuture) {
                   statusBadge = {
                     type: 'unspent',
-                    label: 'Chưa bắt đầu',
+                    label: 'Chưa tới',
                     runwayText: `Ngân sách: ${renderMoney(item.effectiveBudget)}`,
                   };
                 } else if (burnRate <= 0) {
                   statusBadge = {
                     type: 'unspent',
-                    label: 'Chưa phát sinh',
+                    label: 'Chưa chi',
                     runwayText: 'Còn nguyên ngân sách',
                   };
                 } else if (burnRate > safeDaily && safeDaily > 0) {
@@ -575,13 +575,13 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   const burnoutDay = Math.min(daysInMonth, Math.floor(currentDay + daysLeftAtBurn));
                   statusBadge = {
                     type: 'warning',
-                    label: 'Nguy cơ cạn sớm',
+                    label: 'Cạn sớm',
                     runwayText: `Dự kiến cạn ngày ${burnoutDay}/${dateMetrics.month}`,
                   };
                 } else {
                   statusBadge = {
                     type: 'safe',
-                    label: 'An toàn đến cuối tháng',
+                    label: 'An toàn',
                     runwayText: `Thặng dư dự kiến: +${renderMoney(
                       Math.max(0, item.remaining - burnRate * remainingDays)
                     )}`,
@@ -594,7 +594,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   <div
                     key={item.category}
                     onClick={() => onSelectCategory && onSelectCategory(isSelected ? 'ALL' : item.category)}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between ${
+                    className={`min-w-0 overflow-hidden p-3 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between ${
                       isSelected
                         ? 'bg-teal-50/80 dark:bg-teal-950/40 border-teal-500 shadow-sm ring-2 ring-teal-400/30'
                         : 'bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-700/80 border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 shadow-2xs text-slate-900 dark:text-slate-100'
@@ -602,10 +602,12 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                   >
                     <div>
                       {/* Top: Category Badge & Status */}
-                      <div className="flex items-center justify-between gap-1.5 mb-2">
-                        <CategoryBadge category={item.category} />
+                      <div className="flex min-w-0 items-center justify-between gap-1.5 mb-2">
+                        <div className="min-w-0 shrink overflow-hidden">
+                          <CategoryBadge category={item.category} compact />
+                        </div>
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                          className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
                             statusBadge.type === 'danger'
                               ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800'
                               : statusBadge.type === 'warning'
@@ -641,7 +643,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
                           </div>
                         )}
                         <div className="flex items-baseline justify-between text-slate-500 dark:text-slate-300 text-[10px] font-medium">
-                          <span>Tốc độ đã qua:</span>
+                          <span>Đã chi TB:</span>
                           <span className="text-slate-700 dark:text-slate-200 font-semibold">{renderMoney(burnRate)}/ngày</span>
                         </div>
                       </div>
@@ -672,7 +674,7 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
             <div className="pt-2 border-t border-indigo-100/60 dark:border-slate-700/60">
               <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 mb-2 font-medium">
                 <Wallet className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                <span>Các khoản Định kỳ &amp; Sự kiện đột xuất (không chia theo ngày):</span>
+                <span>Định kỳ &amp; đột xuất:</span>
               </div>
               <div className="flex flex-wrap gap-2 text-xs">
                 {periodicItems.map((item) => {

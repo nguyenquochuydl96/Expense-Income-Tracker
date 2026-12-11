@@ -674,9 +674,9 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* ═══════ SUB-TAB NAVIGATION ═══════ */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2 sm:p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+      <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2 sm:p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
           <button
             type="button"
@@ -771,7 +771,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <div className="flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-teal-700 dark:text-teal-400" />
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Đối Soát Check Tiền — Công Thức Chu Kỳ (Income − Expense + Credit)
+                  <span className="sm:hidden">Đối soát Check tiền</span>
+                  <span className="hidden sm:inline">Đối Soát Check Tiền — Công Thức Chu Kỳ (Income − Expense + Credit)</span>
                 </h2>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">

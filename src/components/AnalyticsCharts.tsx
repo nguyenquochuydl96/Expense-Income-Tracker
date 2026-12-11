@@ -257,10 +257,10 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = React.memo(({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* ═══════ LEFT CHART: HORIZONTAL BAR CHART (Matching Xero Reference) ═══════ */}
-      <section className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between">
+      <section className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-sm flex flex-col justify-between">
         <div>
           {/* Header */}
-          <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-baseline gap-2">
               <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">
                 Top chi tiêu theo danh mục
@@ -448,10 +448,10 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = React.memo(({
       </section>
 
       {/* ═══════ RIGHT CHART: DONUT CHART (Coral/Salmon Palette like Reference) ═══════ */}
-      <section className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between">
+      <section className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-sm flex flex-col justify-between">
         <div>
           {/* Header */}
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">
               Tỷ trọng chi tiêu
             </h2>

@@ -199,8 +199,8 @@ export const CATEGORY_ICONS: Record<string, CategoryIcon> = {
   },
   'Giải trí Mèo': {
     icon: SiameseCatIcon,
-    color: 'text-amber-900 dark:text-amber-300',
-    bgColor: 'bg-amber-100/80 border-amber-200/70 dark:bg-amber-500/15 dark:border-amber-500/25',
+    color: 'text-amber-900 dark:text-amber-200',
+    bgColor: 'bg-amber-100/80 border-amber-200/70 dark:bg-amber-950/70 dark:border-amber-500/50',
     label: 'Giải trí Mèo',
   },
   'Lương Heo': {
@@ -211,8 +211,8 @@ export const CATEGORY_ICONS: Record<string, CategoryIcon> = {
   },
   'Lương Mèo': {
     icon: SiameseCatIcon,
-    color: 'text-amber-900 dark:text-amber-300',
-    bgColor: 'bg-amber-100/80 border-amber-200/70 dark:bg-amber-500/15 dark:border-amber-500/25',
+    color: 'text-amber-900 dark:text-amber-200',
+    bgColor: 'bg-amber-100/80 border-amber-200/70 dark:bg-amber-950/70 dark:border-amber-500/50',
     label: 'Lương Mèo',
   },
   'Heo': {
@@ -223,8 +223,8 @@ export const CATEGORY_ICONS: Record<string, CategoryIcon> = {
   },
   'Mèo': {
     icon: SiameseCatIcon,
-    color: 'text-amber-900 dark:text-amber-300',
-    bgColor: 'bg-amber-100/80 border-amber-200/70 dark:bg-amber-500/15 dark:border-amber-500/25',
+    color: 'text-amber-900 dark:text-amber-200',
+    bgColor: 'bg-amber-100/80 border-amber-200/70 dark:bg-amber-950/70 dark:border-amber-500/50',
     label: 'Mèo',
   },
 

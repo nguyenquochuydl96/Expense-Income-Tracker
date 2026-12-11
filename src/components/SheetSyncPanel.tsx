@@ -234,14 +234,15 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
   const isConnectedViaWebApp = isAppsScriptUrl(sheetMeta?.spreadsheetId || spreadsheetInput);
 
   return (
-    <div className="space-y-6">
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs">
+    <div className="space-y-4 sm:space-y-6">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xs">
         {/* Panel Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 sm:gap-4 pb-4 sm:pb-5 border-b border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                Kết Nối &amp; Đồng Bộ Google Sheets
+                <span className="sm:hidden">Đồng bộ Sheet</span>
+                <span className="hidden sm:inline">Kết Nối &amp; Đồng Bộ Google Sheets</span>
               </h2>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
                 2 Chế Độ
@@ -269,7 +270,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
               className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Xuất bản sao CSV ({totalExpensesCount + totalIncomeCount} dòng)</span>
+              <span><span className="sm:hidden">Xuất CSV</span><span className="hidden sm:inline">Xuất bản sao CSV ({totalExpensesCount + totalIncomeCount} dòng)</span></span>
             </button>
           </div>
         </div>
@@ -286,7 +287,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>Chế độ 1: Web App API (Khuyên dùng · Vĩnh viễn không hết hạn)</span>
+            <span><span className="sm:hidden">Web App API</span><span className="hidden sm:inline">Chế độ 1: Web App API (Khuyên dùng · Vĩnh viễn không hết hạn)</span></span>
           </button>
 
           <button
@@ -299,7 +300,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span>Chế độ 2: Đăng nhập Google OAuth (Cá nhân · Hết hạn sau 1h)</span>
+            <span><span className="sm:hidden">Google OAuth</span><span className="hidden sm:inline">Chế độ 2: Đăng nhập Google OAuth (Cá nhân · Hết hạn sau 1h)</span></span>
           </button>
         </div>
 

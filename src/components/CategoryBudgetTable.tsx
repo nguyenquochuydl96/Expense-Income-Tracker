@@ -466,17 +466,17 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
   }, [selectedMonth, isMultiMonth, selectedMonths]);
 
   return (
-    <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-5 overflow-hidden transition-all">
+    <section className="min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3 sm:p-5 overflow-hidden transition-all">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-100 dark:border-teal-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 sm:pb-4 mb-3 sm:mb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="shrink-0 p-2 rounded-lg bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-100 dark:border-teal-800">
             <SlidersHorizontal className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-                Ngân sách &amp; Chi tiêu theo Hạng mục
+                Ngân sách hạng mục
               </h2>
               <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                 Budget tổng = Income ({renderMoney(totalIncome)})
@@ -492,16 +492,16 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                 </span>
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Tự động cấn trừ bội chi / thặng dư từ tháng trước sang tháng này theo đúng chu kỳ lũy kế trong {monthLabel}
             </p>
           </div>
         </div>
 
         {/* Action Controls - Decluttered & Grouped */}
-        <div className="flex items-center gap-2.5 flex-wrap overflow-x-auto max-w-full pb-1">
+        <div className="flex min-w-0 items-center gap-2 flex-wrap max-w-full">
           {/* Group 1: View Tab Switcher (Chi tiết tháng / Ma trận Đa tháng / Xem biểu đồ) */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl text-xs border border-slate-200/80 dark:border-slate-700/80 shadow-2xs shrink-0">
+          <div className="flex max-w-full items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl text-xs border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
             <button
               type="button"
               onClick={() => setViewTab('month_detail')}
@@ -511,7 +511,8 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60'
               }`}
             >
-              Chi tiết tháng
+              <span className="sm:hidden">Chi tiết</span>
+              <span className="hidden sm:inline">Chi tiết tháng</span>
             </button>
             <button
               type="button"
@@ -522,7 +523,8 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60'
               }`}
             >
-              Ma trận Đa tháng ({allChronologicalMonths.length}T)
+              <span className="sm:hidden">Ma trận</span>
+              <span className="hidden sm:inline">Ma trận Đa tháng ({allChronologicalMonths.length}T)</span>
             </button>
             {showChartsButton && onShowCharts && (
               <button
@@ -554,7 +556,8 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                 }`}
                 title="Cấn trừ toàn bộ số dư (+ dư / - bội chi) từ tháng trước sang tháng sau liên tục"
               >
-                Lũy kế đầy đủ
+                <span className="sm:hidden">Đầy đủ</span>
+                <span className="hidden sm:inline">Lũy kế đầy đủ</span>
               </button>
               <button
                 type="button"
@@ -566,7 +569,8 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                 }`}
                 title="Chỉ cấn trừ khi tháng trước bị BỘI CHI (âm tiền), không cộng dồn tiền dư"
               >
-                Chỉ trừ bội chi
+                <span className="sm:hidden">Bội chi</span>
+                <span className="hidden sm:inline">Chỉ trừ bội chi</span>
               </button>
               <button
                 type="button"
@@ -777,7 +781,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                   {/* Progress Bar */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] font-mono-tabular">
-                      <span className="text-slate-500 dark:text-slate-400">Tiến độ chi tiêu:</span>
+                      <span className="text-slate-500 dark:text-slate-400">Đã dùng</span>
                       <span className={`font-bold ${
                         isOver
                           ? 'text-rose-600 dark:text-rose-400'

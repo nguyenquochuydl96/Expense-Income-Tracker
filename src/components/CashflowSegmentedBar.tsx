@@ -55,8 +55,8 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
   const setHover = (key: CashflowSegment['key'] | null) => setHoveredKey(key);
 
   return (
-    <section className={`space-y-3 ${className}`} aria-label="Phân bổ dòng tiền">
-      <div className="flex items-center justify-between gap-3">
+    <section className={`min-w-0 space-y-3 ${className}`} aria-label="Phân bổ dòng tiền">
+      <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="text-xs font-bold text-[var(--ink)]">Phân bổ dòng tiền</span>
         <span className="text-[11px] font-mono-tabular font-semibold text-[var(--muted)]">100% thu nhập</span>
       </div>

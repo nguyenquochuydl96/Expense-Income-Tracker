@@ -241,15 +241,15 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
   return (
     <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-800/40">
-        <div className="flex items-center gap-2.5">
+      <div className="px-3.5 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-start sm:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-800/40">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-teal-100 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 shadow-2xs">
             <CalendarIcon className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-                Lịch chi tiêu trực quan (Calendar Heatmap)
+                Lịch chi tiêu
               </h2>
               <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
                 {monthLabel}
@@ -259,7 +259,7 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
                 <span>{stats.noSpendCount} ngày không tiêu</span>
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               Nhấp vào ngày bất kỳ để xem nhanh chi tiết từng món chi tiêu hoặc thêm giao dịch mới
             </p>
           </div>

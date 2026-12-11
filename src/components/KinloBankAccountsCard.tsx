@@ -34,7 +34,7 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
     <div
       data-lift
       data-card-entrance
-      className={`kinlo-card-night p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden group ${className}`}
+      className={`kinlo-card-night min-w-0 p-3.5 sm:p-6 flex flex-col justify-between relative overflow-hidden group ${className}`}
     >
       {/* Subtle Ambient Radial Glow */}
       <div className="absolute top-0 right-0 w-72 h-72 bg-teal-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />

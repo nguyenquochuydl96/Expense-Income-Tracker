@@ -2484,7 +2484,7 @@ export default function App() {
                   <PigIcon className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
                 </div>
                 <div
-                  className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-[#FAF4EE] dark:bg-amber-950/50 ring-2 ring-white dark:ring-slate-800 flex items-center justify-center shadow-xs z-0"
+                  className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-[#FAF4EE] dark:bg-amber-950/80 ring-2 ring-white dark:ring-amber-300/70 flex items-center justify-center shadow-xs z-0"
                   title="Mèo Xiêm 🐱"
                 >
                   <SiameseCatIcon className="w-5 h-5 sm:w-5.5 sm:h-5.5" />

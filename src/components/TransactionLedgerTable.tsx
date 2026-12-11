@@ -447,9 +447,9 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
   return (
     <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
       {/* Toolbar */}
-      <div className="p-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+      <div className="p-3.5 sm:p-5 border-b border-slate-200 dark:border-slate-800 space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
+          <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Sổ Cái Lịch Sử Giao Dịch
             </h2>
@@ -556,10 +556,10 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
             {(
               [
                 { id: 'all', label: 'Tất cả' },
-                { id: 'expenses', label: 'Expenses' },
-                { id: 'income', label: 'Income' },
-                { id: 'becorp', label: 'Có BE Corp' },
-                { id: 'credit', label: 'Có Credit' },
+                { id: 'expenses', label: 'Chi' },
+                { id: 'income', label: 'Thu' },
+                { id: 'becorp', label: 'BE Corp' },
+                { id: 'credit', label: 'Credit' },
                 { id: 'savings', label: 'Tiết kiệm' },
               ] as { id: QuickLedgerFilter; label: string }[]
             ).map((tab) => (
