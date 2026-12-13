@@ -512,15 +512,6 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenAddModal}
-            className="px-3 py-1.5 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            title="Thêm nhanh giao dịch"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Thêm nhanh</span>
-          </button>
         </div>
 
         {/* Pending Offline Transactions Alert */}
