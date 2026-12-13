@@ -32,7 +32,7 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
   onViewLedger,
   className = '',
 }) => {
-  const expenseRatio = income > 0 ? (totalExpense / income) * 100 : 0;
+  const surplusRatio = income > 0 ? (netBalance / income) * 100 : 0;
   const isHealthy = netBalance >= 0;
 
   return (
@@ -70,14 +70,14 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
               {isHealthy ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="sm:hidden">Dư · {expenseRatio.toFixed(0)}% thu</span>
-                  <span className="hidden sm:inline">Dư an toàn ({expenseRatio.toFixed(0)}% thu nhập)</span>
+                  <span className="sm:hidden">An toàn · Dư {surplusRatio.toFixed(0)}%</span>
+                  <span className="hidden sm:inline">An toàn · Dư {surplusRatio.toFixed(0)}%</span>
                 </>
               ) : (
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                  <span className="sm:hidden">Vượt · {expenseRatio.toFixed(0)}% thu</span>
-                  <span className="hidden sm:inline">Chi vượt thu ({expenseRatio.toFixed(0)}%)</span>
+                  <span className="sm:hidden">Vượt thu · {surplusRatio.toFixed(0)}%</span>
+                  <span className="hidden sm:inline">Vượt thu · {surplusRatio.toFixed(0)}%</span>
                 </>
               )}
             </span>

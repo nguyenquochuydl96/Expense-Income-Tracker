@@ -23,9 +23,23 @@ export interface CashflowSegment {
   amount: number;
   bgHex: string;
   percentage: number;
+  displayedPercentage: number;
 }
 
 const nonNegative = (value: number) => Math.max(0, Number.isFinite(value) ? value : 0);
+
+/** Largest-remainder display rounding: whole-number labels always total 100%. */
+export function roundAllocationPercentages(values: number[]): number[] {
+  const total = values.reduce((sum, value) => sum + nonNegative(value), 0);
+  if (total <= 0) return values.map(() => 0);
+  const raw = values.map((value) => (nonNegative(value) / total) * 100);
+  const rounded = raw.map((value) => Math.floor(value));
+  let remaining = 100 - rounded.reduce((sum, value) => sum + value, 0);
+  const order = raw.map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (let i = 0; i < remaining; i++) rounded[order[i % order.length].index]++;
+  return rounded;
+}
 
 /** BE/Credit are annotations within livingExpense, never extra allocations. */
 export function getCashflowSegments(
@@ -39,7 +53,9 @@ export function getCashflowSegments(
     { key: 'remaining' as const, label: 'Dư khả dụng còn lại', shortLabel: 'Còn lại', amount: nonNegative(netBalance), bgHex: '#0EA5E9' },
   ];
   const total = raw.reduce((sum, segment) => sum + segment.amount, 0);
-  return raw.map((segment) => ({ ...segment, percentage: total > 0 ? (segment.amount / total) * 100 : 0 }));
+  const percentages = raw.map((segment) => total > 0 ? (segment.amount / total) * 100 : 0);
+  const displayed = roundAllocationPercentages(raw.map((segment) => segment.amount));
+  return raw.map((segment, index) => ({ ...segment, percentage: percentages[index], displayedPercentage: displayed[index] }));
 }
 
 export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
@@ -76,7 +92,7 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
               onMouseEnter={() => setHover(segment.key)}
               onMouseLeave={() => setHover(null)}
               className="h-full min-w-0 cursor-default border-r border-white/30 last:border-r-0"
-              title={`${segment.label}: ${segment.percentage.toFixed(0)}%`}
+              title={`${segment.label}: ${segment.displayedPercentage}%`}
             />
           ) : null;
         }) : <div className="h-full w-full bg-slate-200 dark:bg-slate-700" />}
@@ -97,12 +113,12 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
               onClick={() => onFilterCategory?.(segment.key)}
               disabled={!isInteractive}
               className={`min-w-0 rounded-xl border border-[var(--line)] bg-[var(--card-2)] p-3 text-left transition-opacity ${isDimmed ? 'opacity-40' : ''} ${isInteractive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500' : 'cursor-default'}`}
-              aria-label={`${segment.label}: ${segment.percentage.toFixed(0)}%, ${segment.amount.toLocaleString('vi-VN')} đồng`}
+              aria-label={`${segment.label}: ${segment.displayedPercentage}%, ${segment.amount.toLocaleString('vi-VN')} đồng`}
             >
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: segment.bgHex }} />
                 <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">{segment.shortLabel}</span>
-                <span className="ml-auto text-[10px] font-bold font-mono text-slate-500 dark:text-slate-400">{segment.percentage.toFixed(0)}%</span>
+                <span className="ml-auto text-[10px] font-bold font-mono text-slate-500 dark:text-slate-400">{segment.displayedPercentage}%</span>
               </div>
               <div className="mt-1 truncate text-xs sm:text-sm font-bold font-mono-tabular text-slate-900 dark:text-white">
                 <AnimatedCurrency value={segment.amount} />

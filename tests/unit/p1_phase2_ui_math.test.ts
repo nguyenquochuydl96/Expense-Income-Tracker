@@ -5,7 +5,7 @@ import { computeEffectiveMoneyValue, evaluateMoneyExpression } from '../../src/u
 import { isBudgetTransferRecord } from '../../src/utils/cycleUtils';
 import { aggregateContiguousMonthRange, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
 import type { TransactionRecord } from '../../src/types/finance';
-import { getCashflowSegments } from '../../src/components/CashflowSegmentedBar';
+import { getCashflowSegments, roundAllocationPercentages } from '../../src/components/CashflowSegmentedBar';
 import { syncAmountFromPaymentSource, type SyncedAmountSource } from '../../src/utils/amountSyncUtils';
 
 function toggleFromAll(selected: string[], value: string): string[] {
@@ -52,6 +52,11 @@ test('payment-source sync follows multi-digit input until user takes ownership o
   state = { amountText: '50', source: 'none' };
   state = syncAmountFromPaymentSource(state.amountText, state.source, '35', 'credit');
   assert.equal(state.amountText, '50');
+});
+
+test('cashflow percentage labels use largest remainder and always sum to 100', () => {
+  assert.deepEqual(roundAllocationPercentages([40, 44, 17]), [40, 43, 17]);
+  assert.equal(roundAllocationPercentages([101, 109, 42]).reduce((sum, value) => sum + value, 0), 100);
 });
 
 test('cashflow allocation conserves total expense with refunds and excludes transfers', () => {
