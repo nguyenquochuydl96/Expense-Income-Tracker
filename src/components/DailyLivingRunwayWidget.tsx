@@ -149,25 +149,13 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
     };
   }, [selectedMonth]);
 
-  // Phân tách items thành: Nhóm Hằng ngày vs Nhóm Định kỳ / Đột xuất (sắp xếp theo alphabet từ trái sang phải)
-  const { dailyItems, periodicItems } = useMemo(() => {
+  // Only daily categories belong in this runway widget; all other category
+  // balances remain visible in CategoryBudgetTable below.
+  const dailyItems = useMemo(() => {
     const livingSet = new Set(livingCategories);
-    const daily: DailyCategoryStat[] = [];
-    const periodic: DailyCategoryStat[] = [];
-
-    items.forEach((item) => {
-      if (livingSet.has(item.category)) {
-        daily.push(item);
-      } else {
-        periodic.push(item);
-      }
-    });
-
-    // Sắp xếp thứ tự từ trái sang phải theo alphabet tiếng Việt
-    daily.sort((a, b) => a.category.localeCompare(b.category, 'vi'));
-    periodic.sort((a, b) => a.category.localeCompare(b.category, 'vi'));
-
-    return { dailyItems: daily, periodicItems: periodic };
+    return items
+      .filter((item) => livingSet.has(item.category))
+      .sort((a, b) => a.category.localeCompare(b.category, 'vi'));
   }, [items, livingCategories]);
 
   // Tính toán tổng hợp cho nhóm Hằng ngày
@@ -669,42 +657,6 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
             </div>
           </div>
 
-          {/* Non-daily Categories Strip (Khoản Định kỳ & Sự kiện đột xuất) */}
-          {periodicItems.length > 0 && (
-            <div className="pt-2 border-t border-indigo-100/60 dark:border-slate-700/60">
-              <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 mb-2 font-medium">
-                <Wallet className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                <span>Định kỳ &amp; đột xuất:</span>
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs">
-                {periodicItems.map((item) => {
-                  const isSelected = selectedCategory === item.category;
-                  const isFinished = item.spent > 0 && item.remaining >= 0 && item.spent >= item.effectiveBudget * 0.9;
-                  return (
-                    <button
-                      key={item.category}
-                      type="button"
-                      onClick={() => onSelectCategory && onSelectCategory(isSelected ? 'ALL' : item.category)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono-tabular border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700 font-bold'
-                          : 'bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 shadow-2xs'
-                      }`}
-                    >
-                      <span className="font-sans font-medium text-slate-800 dark:text-slate-200">{item.category}:</span>
-                      {isFinished ? (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">Đã chi trả</span>
-                      ) : (
-                        <span className={item.remaining < 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-600 dark:text-slate-300'}>
-                          Còn {renderMoney(item.remaining)}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       ) : (
         /* Collapsed compact view: just 1 line summary */
