@@ -389,9 +389,10 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(reconcileSrc.includes('pendingWalletSyncRef')).toBe(true);
     expect(reconcileSrc.includes('Xóa về 0')).toBe(true);
     expect(reconcileSrc.includes('Nạp Sheet')).toBe(true);
-    // Cycle reconciliation must remain strict: never replace an empty cycle with calendar-month income.
-    expect(reconcileSrc.includes('calculateReconcileCycleLedgerTotals')).toBe(true);
-    expect(reconcileSrc.includes("r.monthKey === selectedMonth")).toBe(false);
+    // Reconciliation uses the cumulative ledger through the selected month, plus strict Credit-cycle totals.
+    expect(reconcileSrc.includes('calculateCumulativeReconcileLedgerTotals')).toBe(true);
+    expect(reconcileSrc.includes('cumulativeNet + creditTotals.cycleCredit')).toBe(true);
+    expect(reconcileSrc.includes('Số dư đầu kỳ')).toBe(false);
 
     const appSrc = readProjectFile('src/App.tsx');
     expect(appSrc.includes('Optimistically update only edited wallet fields')).toBe(true);

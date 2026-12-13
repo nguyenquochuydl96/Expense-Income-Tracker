@@ -5,9 +5,9 @@ import path from 'node:path';
 
 import type { TransactionRecord } from '../../src/types/finance';
 import {
+  calculateCumulativeReconcileLedgerTotals,
   calculateReconcileCycleLedgerTotals,
   createReconcileDiscrepancyDraft,
-  getReconcileCycleKey,
 } from '../../src/utils/reconcileUtils';
 import { formatMaskedCurrency } from '../../src/utils/privacyService';
 
@@ -65,11 +65,19 @@ test('Check tiền: reconciliation income stays strictly inside the selected cyc
   assert.equal(result.cycleCredit, 50000);
 });
 
-test('Check tiền: opening balance uses a stable key for the exact cycle bounds', () => {
-  assert.equal(
-    getReconcileCycleKey('2026-10-19', '2026-09-20'),
-    '2026-09-20__2026-10-19'
+test('Check tiền: cumulative ledger excludes transfers through the selected month', () => {
+  const result = calculateCumulativeReconcileLedgerTotals(
+    [
+      income({ id: 'nov-income', monthKey: '2026-11', amount: 1000000 }),
+      expense({ id: 'nov-expense', monthKey: '2026-11', amount: 200000 }),
+      expense({ id: 'nov-transfer', monthKey: '2026-11', amount: 900000, purchaseItem: '[Transfer] Chuyển quỹ' }),
+      income({ id: 'dec-income', monthKey: '2026-12', amount: 51000000 }),
+    ],
+    '2026-11'
   );
+  assert.equal(result.cumulativeIncome, 1000000);
+  assert.equal(result.cumulativeExpense, 200000);
+  assert.equal(result.transactionCount, 2);
 });
 
 test('Check tiền: discrepancy draft defaults to the selected cycle end date', () => {
@@ -114,10 +122,10 @@ test('Privacy Mode: Runway and Monthly Report use the shared masked formatter', 
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v17 after daily runway cleanup', () => {
+test('PWA: cache namespace advances to v18 after cumulative reconcile ledger', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v17'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v18'/);
 });

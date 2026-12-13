@@ -29,9 +29,9 @@ import {
   getBillingCycleRange,
 } from '../utils/cycleUtils';
 import {
+  calculateCumulativeReconcileLedgerTotals,
   calculateReconcileCycleLedgerTotals,
   createReconcileDiscrepancyDraft,
-  getReconcileCycleKey,
 } from '../utils/reconcileUtils';
 import { NewTransactionPayload } from './AddTransactionModal';
 import { MoneyCalculatorInput } from './MoneyCalculatorInput';
@@ -87,8 +87,6 @@ const SAVED_WALLETS_KEY = 'heomeo_wallets_v3';
 const SAVED_WALLETS_LOCAL_EDITED_KEY = 'heomeo_wallets_local_edited_v1';
 const SAVED_CHECK_TIEN_SHEET_SIG_KEY = 'heomeo_check_tien_sheet_sig_v1';
 const SAVED_BE_SUBSIDY_KEY = 'heomeo_be_subsidy_quota_v1';
-const SAVED_OPENING_BALANCE_KEY = 'heomeo_reconcile_opening_balance_v1';
-const SAVED_OPENING_BALANCES_BY_CYCLE_KEY = 'heomeo_reconcile_opening_balances_by_cycle_v1';
 const SAVED_RECONCILE_UI_STATE_KEY = 'heomeo_reconcile_ui_state_v1';
 const DEFAULT_BE_SUBSIDY = 2500000;
 
@@ -488,91 +486,29 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [activeSubTab, cyclePreset, cycleStart, cycleEnd]);
 
-  // ═══════ SỐ DƯ ĐẦU KỲ (OPENING BALANCE) THEO TỪNG CHU KỲ ═══════
-  const reconcileCycleKey = useMemo(
-    () => getReconcileCycleKey(cycleStart, cycleEnd),
-    [cycleStart, cycleEnd]
+  // ═══════ SỔ SÁCH LŨY KẾ + CREDIT KỲ SAO KÊ ═══════
+  const cumulativeThroughMonth = selectedMonth === 'ALL' ? 'ALL' : selectedMonth;
+  const activeCreditReconcileCycle = useMemo(
+    () => getBillingCycleRange(activeReconcileMonth, 20, 19),
+    [activeReconcileMonth]
   );
-  const [openingBalancesByCycle, setOpeningBalancesByCycle] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem(SAVED_OPENING_BALANCES_BY_CYCLE_KEY);
-      if (!saved) return {};
-      const parsed = JSON.parse(saved);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-      return Object.fromEntries(
-        Object.entries(parsed).filter(([, value]) => Number.isFinite(Number(value)))
-      ) as Record<string, number>;
-    } catch {
-      return {};
-    }
-  });
-  const [legacyOpeningBalance] = useState<number | null>(() => {
-    try {
-      const saved = localStorage.getItem(SAVED_OPENING_BALANCE_KEY);
-      const parsed = saved === null ? NaN : Number(saved);
-      return Number.isFinite(parsed) ? parsed : null;
-    } catch {
-      return null;
-    }
-  });
-  const legacyOpeningBalanceConsumedRef = useRef(false);
-  const [openingBalance, setOpeningBalance] = useState<number>(0);
-
-  useEffect(() => {
-    if (Object.prototype.hasOwnProperty.call(openingBalancesByCycle, reconcileCycleKey)) {
-      setOpeningBalance(openingBalancesByCycle[reconcileCycleKey]);
-      return;
-    }
-
-    // One-time migration: retain the legacy value and assign it only to the first cycle opened.
-    if (
-      !legacyOpeningBalanceConsumedRef.current &&
-      legacyOpeningBalance !== null &&
-      Object.keys(openingBalancesByCycle).length === 0
-    ) {
-      legacyOpeningBalanceConsumedRef.current = true;
-      setOpeningBalancesByCycle((prev) => ({ ...prev, [reconcileCycleKey]: legacyOpeningBalance }));
-      setOpeningBalance(legacyOpeningBalance);
-      return;
-    }
-
-    setOpeningBalance(0);
-  }, [reconcileCycleKey, openingBalancesByCycle, legacyOpeningBalance]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SAVED_OPENING_BALANCES_BY_CYCLE_KEY, JSON.stringify(openingBalancesByCycle));
-    } catch {
-      // ignore
-    }
-  }, [openingBalancesByCycle]);
-
-  const handleOpeningBalanceChange = (nextValue: number) => {
-    const safeValue = Number.isFinite(nextValue) ? nextValue : 0;
-    setOpeningBalance(safeValue);
-    setOpeningBalancesByCycle((prev) => ({ ...prev, [reconcileCycleKey]: safeValue }));
-  };
-
-  // ═══════ TÍNH TOÁN THEO CHU KỲ (INCOME − EXPENSE + CREDIT) ═══════
-  const cycleReconcileStats = useMemo(() => {
-    const ledgerTotals = calculateReconcileCycleLedgerTotals(allRecords, cycleStart, cycleEnd);
-
-    // Theoretical remaining = Opening Balance + Income - Expense + Credit
-    const theoreticalRemaining =
-      openingBalance +
-      ledgerTotals.cycleIncome -
-      ledgerTotals.cycleExpense +
-      ledgerTotals.cycleCredit;
-
-    // Discrepancy = Actual money - Theoretical book money
-    const discrepancy = totalRealMoney - theoreticalRemaining;
-
+  const cumulativeReconcileStats = useMemo(() => {
+    const cumulativeTotals = calculateCumulativeReconcileLedgerTotals(allRecords, cumulativeThroughMonth);
+    const creditTotals = calculateReconcileCycleLedgerTotals(
+      allRecords,
+      activeCreditReconcileCycle.startDate,
+      activeCreditReconcileCycle.endDate
+    );
+    const cumulativeNet = cumulativeTotals.cumulativeIncome - cumulativeTotals.cumulativeExpense;
+    const theoreticalRemaining = cumulativeNet + creditTotals.cycleCredit;
     return {
-      ...ledgerTotals,
+      ...cumulativeTotals,
+      ...creditTotals,
+      cumulativeNet,
       theoreticalRemaining,
-      discrepancy,
+      discrepancy: totalRealMoney - theoreticalRemaining,
     };
-  }, [allRecords, cycleStart, cycleEnd, totalRealMoney, openingBalance]);
+  }, [allRecords, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
 
   // ═══════ BE CORP SUBSIDY TRACKER (2.5M / THÁNG) ═══════
   const [beSubsidyQuota, setBeSubsidyQuota] = useState<number>(() => {
@@ -660,7 +596,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // Opens an editable adjustment draft dated within the selected reconciliation cycle.
   const handleRecordDiscrepancy = () => {
-    const draft = createReconcileDiscrepancyDraft(cycleReconcileStats.discrepancy, cycleEnd);
+    const draft = createReconcileDiscrepancyDraft(cumulativeReconcileStats.discrepancy, cycleEnd);
     if (!draft) return;
     onOpenAddWithPreset({ sheetType: 'Expenses', ...draft });
   };
@@ -750,19 +686,19 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 font-mono-tabular px-2">
           <span>Lệch sổ:</span>
           <strong className={`text-sm font-bold ${
-            cycleReconcileStats.discrepancy === 0
+            cumulativeReconcileStats.discrepancy === 0
               ? 'text-emerald-700 dark:text-emerald-400'
-              : cycleReconcileStats.discrepancy < 0
+              : cumulativeReconcileStats.discrepancy < 0
               ? 'text-rose-700 dark:text-rose-400'
               : 'text-amber-700 dark:text-amber-400'
           }`}>
-            {renderMoney(cycleReconcileStats.discrepancy, true)}
+            {renderMoney(cumulativeReconcileStats.discrepancy, true)}
           </strong>
         </div>
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════
-          TAB 1: ĐỐI SOÁT CHECK TIỀN (INCOME − EXPENSE + CREDIT THEO CHU KỲ)
+          TAB 1: ĐỐI SOÁT CHECK TIỀN (LŨY KẾ THU − CHI + CREDIT KỲ SAO KÊ)
           ═══════════════════════════════════════════════════════════════════ */}
       {activeSubTab === 'reconcile' && (
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-2xs space-y-6">
@@ -772,11 +708,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                 <Calculator className="w-5 h-5 text-teal-700 dark:text-teal-400" />
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   <span className="sm:hidden">Đối soát Check tiền</span>
-                  <span className="hidden sm:inline">Đối Soát Check Tiền — Công Thức Chu Kỳ (Income − Expense + Credit)</span>
+                  <span className="hidden sm:inline">Đối Soát Check Tiền — Lũy Kế Thu − Chi + Credit</span>
                 </h2>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Tự động tính số dư lý thuyết theo đúng chu kỳ sao kê (20 tháng trước đến 19 tháng này) và đối soát với tổng tiền thực tế của Heo &amp; Mèo.
+                Tự động cộng dồn Thu − Chi từ đầu sổ đến tháng đang xem, rồi cộng riêng Credit chưa trừ tiền mặt của kỳ sao kê.
               </p>
             </div>
 
@@ -855,24 +791,24 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Độ lệch Check tiền:</span>
                 <div className="flex items-center gap-1.5 font-mono-tabular">
                   <span className={`text-sm font-black ${
-                    Math.abs(cycleReconcileStats.discrepancy) < 1000
+                    Math.abs(cumulativeReconcileStats.discrepancy) < 1000
                       ? 'text-teal-700 dark:text-teal-300'
-                      : cycleReconcileStats.discrepancy > 0
+                      : cumulativeReconcileStats.discrepancy > 0
                       ? 'text-emerald-700 dark:text-emerald-300'
                       : 'text-rose-700 dark:text-rose-300'
                   }`}>
-                    {renderMoney(cycleReconcileStats.discrepancy, true)}
+                    {renderMoney(cumulativeReconcileStats.discrepancy, true)}
                   </span>
                   <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                    Math.abs(cycleReconcileStats.discrepancy) < 1000
+                    Math.abs(cumulativeReconcileStats.discrepancy) < 1000
                       ? 'bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300'
-                      : cycleReconcileStats.discrepancy > 0
+                      : cumulativeReconcileStats.discrepancy > 0
                       ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
                       : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
                   }`}>
-                    {Math.abs(cycleReconcileStats.discrepancy) < 1000
+                    {Math.abs(cumulativeReconcileStats.discrepancy) < 1000
                       ? 'Khớp'
-                      : cycleReconcileStats.discrepancy > 0
+                      : cumulativeReconcileStats.discrepancy > 0
                       ? 'Thừa'
                       : 'Thiếu'}
                   </span>
@@ -880,7 +816,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               </div>
               <div className="text-right text-[11px] font-mono-tabular text-slate-500 dark:text-slate-400">
                 <div>Thực tế: <strong className="text-slate-800 dark:text-slate-200">{renderMoney(totalRealMoney)}</strong></div>
-                <div>Lý thuyết: <strong className="text-slate-800 dark:text-slate-200">{renderMoney(cycleReconcileStats.theoreticalRemaining)}</strong></div>
+                <div>Lý thuyết: <strong className="text-slate-800 dark:text-slate-200">{renderMoney(cumulativeReconcileStats.theoreticalRemaining)}</strong></div>
               </div>
             </div>
           </div>
@@ -892,7 +828,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700">
                   <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
-                    01. Sổ Sách Lý Thuyết (Trong Chu Kỳ)
+                    01. Sổ Sách Lý Thuyết (Lũy Kế + Credit)
                   </h3>
                   <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800 font-mono-tabular">
                     {cycleStart.slice(5).replace('-', '/')} – {cycleEnd.slice(5).replace('-', '/')}
@@ -900,72 +836,18 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                 </div>
 
                 <div className="mt-4 space-y-3 text-xs">
-                  {/* Opening Balance */}
-                  <div className="p-3 bg-white dark:bg-slate-800/80 border border-teal-200/80 dark:border-teal-800/60 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1">
-                          <Wallet className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                          <span>Số dư đầu kỳ</span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Tiền kết chuyển từ kỳ trước
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {openingBalance !== 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpeningBalanceChange(0)}
-                            className="text-[10px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                            title="Đặt số dư đầu kỳ về 0"
-                          >
-                            Về 0
-                          </button>
-                        )}
-                        <span className="font-mono-tabular font-extrabold text-teal-700 dark:text-teal-400 text-sm">
-                          {renderMoney(openingBalance, openingBalance !== 0)}
-                        </span>
-                      </div>
-                    </div>
-                    <MoneyCalculatorInput
-                      value={openingBalance === 0 ? '' : formatNumberForSheet(openingBalance, false, true)}
-                      onChange={(_str, num) => handleOpeningBalanceChange(num)}
-                      placeholder="0 ₫"
-                      size="sm"
-                      theme="teal"
-                      allowNegative={true}
-                      isPrivate={isPrivate}
-                      className="w-full"
-                      inputClassName={`text-right font-mono-tabular font-bold text-teal-900 dark:text-teal-200 ${isPrivate ? 'select-none blur-[4px] focus:blur-none transition-all' : ''}`}
-                    />
-                  </div>
-
-                  {/* Income */}
-                  <div className="p-3 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center justify-between">
-                    <div>
+                  <div className="p-3 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center justify-between gap-3">
+                    <div className="min-w-0">
                       <div className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1">
                         <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Thu nhập chu kỳ</span>
+                        <span>Lũy kế Thu − Chi (đến {cumulativeThroughMonth === 'ALL' ? 'nay' : `T${cumulativeThroughMonth.slice(5)}/${cumulativeThroughMonth.slice(0, 4)}`})</span>
                       </div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Khoản thu nhập ({cycleReconcileStats.incomeCount} khoản)</span>
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                        Tổng thu {renderMoney(cumulativeReconcileStats.cumulativeIncome)} − Tổng chi {renderMoney(cumulativeReconcileStats.cumulativeExpense)} · {cumulativeReconcileStats.transactionCount} giao dịch
+                      </span>
                     </div>
-                    <span className="font-mono-tabular font-extrabold text-emerald-700 dark:text-emerald-400 text-sm">
-                      {renderMoney(cycleReconcileStats.cycleIncome, true)}
-                    </span>
-                  </div>
-
-                  {/* Expense */}
-                  <div className="p-3 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1">
-                        <TrendingDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                        <span>Tổng chi tiêu chu kỳ</span>
-                      </div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Khoản chi tiêu ({cycleReconcileStats.expenseCount} giao dịch)</span>
-                    </div>
-                    <span className="font-mono-tabular font-extrabold text-rose-700 dark:text-rose-400 text-sm">
-                      {renderMoney(-cycleReconcileStats.cycleExpense)}
+                    <span className="shrink-0 font-mono-tabular font-extrabold text-emerald-700 dark:text-emerald-400 text-sm">
+                      {renderMoney(cumulativeReconcileStats.cumulativeNet, true)}
                     </span>
                   </div>
 
@@ -974,12 +856,12 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     <div>
                       <div className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1">
                         <CreditCard className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                        <span>Quẹt thẻ Credit</span>
+                        <span>Quẹt thẻ Credit kỳ sao kê</span>
                       </div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Chưa trừ tiền mặt ({cycleReconcileStats.creditCount} dòng)</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Chưa trừ tiền mặt · {activeCreditReconcileCycle.displayLabel} · {cumulativeReconcileStats.creditCount} dòng</span>
                     </div>
                     <span className="font-mono-tabular font-extrabold text-indigo-700 dark:text-indigo-400 text-sm">
-                      {renderMoney(cycleReconcileStats.cycleCredit, true)}
+                      {renderMoney(cumulativeReconcileStats.cycleCredit, true)}
                     </span>
                   </div>
                 </div>
@@ -992,11 +874,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     = Tiền lý thuyết phải còn:
                   </span>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono-tabular">
-                    (Đầu kỳ + Income − Expense + Credit)
+                    (Lũy kế Thu − Chi + Credit chưa trả)
                   </span>
                 </div>
                 <span className="text-base font-extrabold font-mono-tabular text-slate-900 dark:text-slate-100">
-                  {renderMoney(cycleReconcileStats.theoreticalRemaining)}
+                  {renderMoney(cumulativeReconcileStats.theoreticalRemaining)}
                 </span>
               </div>
             </div>
@@ -1091,18 +973,18 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                   </div>
                   <div
                     className={`text-2xl font-extrabold font-mono-tabular mt-1.5 ${
-                      cycleReconcileStats.discrepancy === 0
+                      cumulativeReconcileStats.discrepancy === 0
                         ? 'text-emerald-700 dark:text-emerald-400'
-                        : cycleReconcileStats.discrepancy < 0
+                        : cumulativeReconcileStats.discrepancy < 0
                         ? 'text-rose-700 dark:text-rose-400'
                         : 'text-amber-700 dark:text-amber-400'
                     }`}
                   >
-                    {renderMoney(cycleReconcileStats.discrepancy, true)}
+                    {renderMoney(cumulativeReconcileStats.discrepancy, true)}
                   </div>
 
                   <div className="mt-4 p-3.5 rounded-xl border bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-xs space-y-2">
-                    {cycleReconcileStats.discrepancy === 0 ? (
+                    {cumulativeReconcileStats.discrepancy === 0 ? (
                       <div className="flex items-start gap-2 text-emerald-800 dark:text-emerald-300">
                         <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                         <div>
@@ -1110,11 +992,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                           <span className="text-slate-600 dark:text-slate-400">Số tiền ngoài đời thực khớp hoàn toàn với số dư lý thuyết theo chu kỳ.</span>
                         </div>
                       </div>
-                    ) : cycleReconcileStats.discrepancy < 0 ? (
+                    ) : cumulativeReconcileStats.discrepancy < 0 ? (
                       <div className="flex items-start gap-2 text-rose-800 dark:text-rose-300">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
                         <div>
-                          <strong className="block font-bold">Hụt {isPrivate ? '•••••• ₫' : formatCurrency(Math.abs(cycleReconcileStats.discrepancy))}!</strong>
+                          <strong className="block font-bold">Hụt {isPrivate ? '•••••• ₫' : formatCurrency(Math.abs(cumulativeReconcileStats.discrepancy))}!</strong>
                           <span className="text-slate-600 dark:text-slate-400">Có khoản chi tiêu thực tế đã phát sinh nhưng chưa ghi vào sổ.</span>
                         </div>
                       </div>
@@ -1122,7 +1004,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                       <div className="flex items-start gap-2 text-amber-800 dark:text-amber-300">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                         <div>
-                          <strong className="block font-bold">Dư {renderMoney(cycleReconcileStats.discrepancy)}!</strong>
+                          <strong className="block font-bold">Dư {renderMoney(cumulativeReconcileStats.discrepancy)}!</strong>
                           <span className="text-slate-600 dark:text-slate-400">Có khoản tiền hoàn/thu vào hoặc trả hộ chưa được trừ ra.</span>
                         </div>
                       </div>
@@ -1131,7 +1013,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                 </div>
               </div>
 
-              {cycleReconcileStats.discrepancy !== 0 && (
+              {cumulativeReconcileStats.discrepancy !== 0 && (
                 <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-700">
                   <button
                     type="button"
@@ -1139,7 +1021,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     className="w-full py-2.5 px-3 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <span>
-                      Ghi nhận lệch ({isPrivate ? '•••••• ₫' : formatCurrency(Math.abs(cycleReconcileStats.discrepancy))})
+                      Ghi nhận lệch ({isPrivate ? '•••••• ₫' : formatCurrency(Math.abs(cumulativeReconcileStats.discrepancy))})
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>

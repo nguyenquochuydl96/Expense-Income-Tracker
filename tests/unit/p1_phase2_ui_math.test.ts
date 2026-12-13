@@ -7,6 +7,7 @@ import { aggregateContiguousMonthRange, computeMultiMonthRollover, type Rollover
 import type { TransactionRecord } from '../../src/types/finance';
 import { getCashflowSegments, roundAllocationPercentages } from '../../src/components/CashflowSegmentedBar';
 import { syncAmountFromPaymentSource, type SyncedAmountSource } from '../../src/utils/amountSyncUtils';
+import { calculateCumulativeReconcileLedgerTotals, calculateReconcileCycleLedgerTotals } from '../../src/utils/reconcileUtils';
 
 function toggleFromAll(selected: string[], value: string): string[] {
   return selected.length === 0 ? [value] : selected[0] === value && selected.length === 1 ? [] : [...selected, value];
@@ -52,6 +53,26 @@ test('payment-source sync follows multi-digit input until user takes ownership o
   state = { amountText: '50', source: 'none' };
   state = syncAmountFromPaymentSource(state.amountText, state.source, '35', 'credit');
   assert.equal(state.amountText, '50');
+});
+
+test('reconcile theoretical balance uses cumulative ledger through month plus active credit cycle', () => {
+  const records: TransactionRecord[] = [
+    { id: 'income-nov', sheetType: 'Income', purchaseDate: '01/11/2026', isoDate: '2026-11-01', monthKey: '2026-11', category: 'Lương', purchaseItem: 'Lương', amount: 30000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'expense-nov', sheetType: 'Expenses', purchaseDate: '02/11/2026', isoDate: '2026-11-02', monthKey: '2026-11', category: 'Ăn uống', purchaseItem: 'Ăn', amount: 5000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'transfer-nov', sheetType: 'Expenses', purchaseDate: '03/11/2026', isoDate: '2026-11-03', monthKey: '2026-11', category: 'Khác', purchaseItem: '[Transfer] Budget', amount: 9000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'income-dec', sheetType: 'Income', purchaseDate: '01/12/2026', isoDate: '2026-12-01', monthKey: '2026-12', category: 'Lương', purchaseItem: 'Lương', amount: 10000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'credit-dec', sheetType: 'Expenses', purchaseDate: '05/12/2026', isoDate: '2026-12-05', monthKey: '2026-12', category: 'Ăn uống', purchaseItem: 'Quẹt thẻ', amount: 1000000, beCorp: 0, credit: 1000000, source: 'google_sheet' },
+  ];
+  const throughDecember = calculateCumulativeReconcileLedgerTotals(records, '2026-12');
+  const creditCycle = calculateReconcileCycleLedgerTotals(records, '2026-11-20', '2026-12-19');
+  assert.equal(throughDecember.cumulativeIncome - throughDecember.cumulativeExpense, 34000000);
+  assert.equal(creditCycle.cycleCredit, 1000000);
+  assert.equal(throughDecember.cumulativeIncome - throughDecember.cumulativeExpense + creditCycle.cycleCredit, 35000000);
+
+  const throughNovember = calculateCumulativeReconcileLedgerTotals(records, '2026-11');
+  assert.equal(throughNovember.cumulativeIncome, 30000000);
+  assert.equal(throughNovember.cumulativeExpense, 5000000);
+  assert.equal(throughNovember.transactionCount, 2);
 });
 
 test('cashflow percentage labels use largest remainder and always sum to 100', () => {

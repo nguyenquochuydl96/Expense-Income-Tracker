@@ -11,6 +11,12 @@ export interface ReconcileCycleLedgerTotals {
   creditCount: number;
 }
 
+export interface CumulativeReconcileLedgerTotals {
+  cumulativeIncome: number;
+  cumulativeExpense: number;
+  transactionCount: number;
+}
+
 function normalizeCycleBounds(cycleStart: string, cycleEnd: string): {
   startBound: string;
   endBound: string;
@@ -20,9 +26,23 @@ function normalizeCycleBounds(cycleStart: string, cycleEnd: string): {
     : { startBound: cycleEnd, endBound: cycleStart };
 }
 
-export function getReconcileCycleKey(cycleStart: string, cycleEnd: string): string {
-  const { startBound, endBound } = normalizeCycleBounds(cycleStart, cycleEnd);
-  return `${startBound}__${endBound}`;
+export function calculateCumulativeReconcileLedgerTotals(
+  allRecords: TransactionRecord[],
+  throughMonth: string | 'ALL'
+): CumulativeReconcileLedgerTotals {
+  const isThroughSelectedMonth = (r: TransactionRecord) =>
+    throughMonth === 'ALL' || (Boolean(r.monthKey) && r.monthKey <= throughMonth);
+  const incomeRows = allRecords.filter(
+    (r) => r.sheetType === 'Income' && isThroughSelectedMonth(r)
+  );
+  const expenseRows = allRecords.filter(
+    (r) => r.sheetType === 'Expenses' && !isBudgetTransferRecord(r) && isThroughSelectedMonth(r)
+  );
+  return {
+    cumulativeIncome: incomeRows.reduce((sum, r) => sum + r.amount, 0),
+    cumulativeExpense: expenseRows.reduce((sum, r) => sum + r.amount, 0),
+    transactionCount: incomeRows.length + expenseRows.length,
+  };
 }
 
 export function calculateReconcileCycleLedgerTotals(
