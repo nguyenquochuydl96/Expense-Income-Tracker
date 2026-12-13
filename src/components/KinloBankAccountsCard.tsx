@@ -50,19 +50,14 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
     <div
       data-lift
       data-card-entrance
-      className={`kinlo-card-night min-w-0 p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-4 relative overflow-hidden group ${className}`}
+      className={`kinlo-card-night min-w-0 p-4 sm:p-5 flex flex-col gap-3 relative overflow-hidden group ${className}`}
     >
       <div className="absolute top-0 right-0 w-72 h-72 bg-teal-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
       <div className="absolute bottom-0 left-0 w-60 h-60 bg-amber-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
 
       <div className="relative z-10 flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-teal-400 animate-pulse" />
-            <span className="text-[11px] font-bold tracking-widest uppercase text-teal-200/90 font-mono-tabular">In the bank &amp; cards</span>
-          </div>
-          <h3 className="text-base sm:text-lg font-bold text-white mt-0.5">Thẻ &amp; Ví ngân hàng</h3>
-          <p className="hidden sm:block text-[11px] text-teal-100/70 font-medium">Theo dõi độc lập Ví BE Corp và thẻ tín dụng</p>
+          <h3 className="text-base sm:text-lg font-bold text-white">Thẻ &amp; Ví ngân hàng</h3>
         </div>
         {onReconcileClick && (
           <button
@@ -77,7 +72,7 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
         )}
       </div>
 
-      <div className="relative z-10 grid grid-cols-1 gap-3.5">
+      <div className="relative z-10 grid grid-cols-1 gap-2.5">
         <div
           data-lift
           role="button"
@@ -134,7 +129,10 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
             <div className="flex min-w-0 items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-sky-300 shrink-0"><CreditCard className="w-4 h-4" /></div>
               <div className="min-w-0">
-                <span className="block truncate text-xs sm:text-sm font-bold text-white">Thẻ tín dụng</span>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-xs sm:text-sm font-bold text-white">Thẻ tín dụng</span>
+                  {creditStatus && <span className="shrink-0 max-w-[9rem] truncate rounded-full border border-sky-400/30 bg-sky-400/15 px-2 py-0.5 text-[10px] font-semibold text-sky-100">{creditStatus}</span>}
+                </div>
                 <span className="block truncate text-[11px] text-teal-100/60 font-mono-tabular mt-0.5">{creditRangeLabel} · {creditCount} giao dịch</span>
               </div>
             </div>
@@ -143,7 +141,6 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
               <span className="text-[10px] text-sky-200/70">Dư nợ sao kê</span>
             </div>
           </div>
-          {creditStatus && <span className="mt-3 inline-flex max-w-full truncate rounded-full border border-sky-400/30 bg-sky-400/15 px-2 py-0.5 text-[10px] font-semibold text-sky-100">{creditStatus}</span>}
         </div>
       </div>
     </div>

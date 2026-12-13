@@ -288,9 +288,9 @@ export const DailyLivingRunwayWidget: React.FC<DailyLivingRunwayWidgetProps> = R
   };
 
   return (
-    <div className="mb-5 bg-transparent sm:bg-white sm:dark:bg-slate-900/90 rounded-2xl border-0 sm:border sm:border-slate-200/90 sm:dark:border-slate-800 p-0 sm:p-5 shadow-none sm:shadow-xs transition-all">
+    <div className="mb-3.5 sm:mb-4 bg-transparent sm:bg-white sm:dark:bg-slate-900/90 rounded-2xl border-0 sm:border sm:border-slate-200/90 sm:dark:border-slate-800 p-0 sm:p-4 shadow-none sm:shadow-xs transition-all">
       {/* Header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 py-2.5 px-3.5 sm:px-0 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-2xs">
             <Zap className="w-4 h-4" />

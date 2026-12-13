@@ -1,7 +1,7 @@
 import React from 'react';
 import { TrendingUp, TrendingDown, Wallet, ArrowUpRight, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { AnimatedCurrency } from './AnimatedCurrency';
-import { CashflowSegmentedBar } from './CashflowSegmentedBar';
+import { CashflowSegmentedBar, roundAllocationPercentages } from './CashflowSegmentedBar';
 
 export interface KinloCashflowCardProps {
   income: number;
@@ -32,31 +32,21 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
   onViewLedger,
   className = '',
 }) => {
-  const surplusRatio = income > 0 ? (netBalance / income) * 100 : 0;
+  const displayedAllocation = roundAllocationPercentages([livingExpense, savingsExpense, netBalance]);
+  const displayedSurplusRatio = income > 0 && netBalance >= 0 ? displayedAllocation[2] : Math.round((netBalance / Math.max(1, income)) * 100);
   const isHealthy = netBalance >= 0;
 
   return (
     <div
       data-lift
       data-card-entrance
-      className={`kinlo-card min-w-0 p-3.5 sm:p-6 flex flex-col gap-4 sm:gap-5 ${className}`}
+      className={`kinlo-card min-w-0 p-4 sm:p-5 flex flex-col gap-3 ${className}`}
     >
       <div className="min-w-0">
         {/* Card Header */}
-        <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3 mb-4 sm:mb-5">
+        <div className="flex flex-wrap items-start justify-between gap-2.5 mb-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
-              <span className="text-[11px] font-bold tracking-widest uppercase text-[var(--accent-text)] font-mono-tabular">
-                Cashflow &amp; Budget
-              </span>
-            </div>
-            <h3 className="text-base sm:text-lg font-bold text-[var(--ink)] mt-0.5">
-              Dòng tiền &amp; Ngân sách
-            </h3>
-            <p className="hidden sm:block text-xs text-[var(--muted)] font-medium">
-              Tổng thu, chi tiêu sinh hoạt và dòng tiền thực tế · {periodLabel}
-            </p>
+            <h3 className="text-base sm:text-lg font-bold text-[var(--ink)]">Dòng tiền &amp; Ngân sách</h3>
           </div>
 
           <div className="flex items-center gap-2">
@@ -70,14 +60,14 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
               {isHealthy ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="sm:hidden">An toàn · Dư {surplusRatio.toFixed(0)}%</span>
-                  <span className="hidden sm:inline">An toàn · Dư {surplusRatio.toFixed(0)}%</span>
+                  <span className="sm:hidden">An toàn · Dư {displayedSurplusRatio.toFixed(0)}%</span>
+                  <span className="hidden sm:inline">An toàn · Dư {displayedSurplusRatio.toFixed(0)}%</span>
                 </>
               ) : (
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                  <span className="sm:hidden">Vượt thu · {surplusRatio.toFixed(0)}%</span>
-                  <span className="hidden sm:inline">Vượt thu · {surplusRatio.toFixed(0)}%</span>
+                  <span className="sm:hidden">Vượt thu · {displayedSurplusRatio.toFixed(0)}%</span>
+                  <span className="hidden sm:inline">Vượt thu · {displayedSurplusRatio.toFixed(0)}%</span>
                 </>
               )}
             </span>
@@ -97,7 +87,7 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
         </div>
 
         {/* 3 Main KPI Metrics (Kinlo Horizontal Stat Row) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[var(--card-2)] border border-[var(--line)] mb-4 sm:mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-[var(--card-2)] border border-[var(--line)]">
           {/* Stat 1: Tổng thu nhập */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">

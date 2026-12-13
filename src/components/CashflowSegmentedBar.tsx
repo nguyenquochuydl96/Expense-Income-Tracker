@@ -112,7 +112,7 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
               onBlur={() => setHover(null)}
               onClick={() => onFilterCategory?.(segment.key)}
               disabled={!isInteractive}
-              className={`min-w-0 rounded-xl border border-[var(--line)] bg-[var(--card-2)] p-3 text-left transition-opacity ${isDimmed ? 'opacity-40' : ''} ${isInteractive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500' : 'cursor-default'}`}
+              className={`min-w-0 rounded-xl border border-[var(--line)] bg-[var(--card-2)] px-3 py-2 text-left transition-opacity ${isDimmed ? 'opacity-40' : ''} ${isInteractive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500' : 'cursor-default'}`}
               aria-label={`${segment.label}: ${segment.displayedPercentage}%, ${segment.amount.toLocaleString('vi-VN')} đồng`}
             >
               <div className="flex min-w-0 items-center gap-1.5">

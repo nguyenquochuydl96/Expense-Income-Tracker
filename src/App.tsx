@@ -2676,9 +2676,9 @@ export default function App() {
       </AnimatePresence>
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4 space-y-5 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] md:pb-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-3 sm:py-4 space-y-3.5 sm:space-y-4 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] md:pb-6">
         {/* ═══════ KINLO GREETING HERO BAR (PHEAD) ═══════ */}
-        <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
+        <div className="flex flex-wrap items-end justify-between gap-3 pt-0">
           <div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--ink)] font-display">
               Xin chào, Heo &amp; Mèo 👋
@@ -2864,7 +2864,7 @@ export default function App() {
             <div>
               {/* VIEW 1: DASHBOARD */}
               {activeTab === 'dashboard' && (
-                <div key="dashboard" ref={dashboardRef} className="space-y-6">
+                <div key="dashboard" ref={dashboardRef} className="space-y-3.5 sm:space-y-4">
                 {/* ═══════ KINLO HERO ASYMMETRIC 7fr / 5fr GRID ═══════ */}
                 {categoryKpiStats ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
