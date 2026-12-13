@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   TransactionRecord,
   SheetTabType,
@@ -11,6 +11,7 @@ import {
   isoToSheetDate,
   parseDateString,
 } from '../utils/csvParser';
+import { nextSyncedAmountSource, shouldAutoSyncAmount, type SyncedAmountSource } from '../utils/amountSyncUtils';
 import { X, Calendar, Tag, FileText, DollarSign, CreditCard, Trash2, Check, AlertCircle } from 'lucide-react';
 import { MoneyCalculatorInput } from './MoneyCalculatorInput';
 import { motion, AnimatePresence } from 'motion/react';
@@ -41,6 +42,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   const [note, setNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const syncedAmountSourceRef = useRef<SyncedAmountSource>('none');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,6 +60,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
 
   useEffect(() => {
     if (isOpen && record) {
+      syncedAmountSourceRef.current = 'none';
       setErrorMsg(null);
       setSheetType(record.sheetType || 'Expenses');
       const safeIso = record.isoDate || parseDateString(record.purchaseDate || '').isoDate || '';
@@ -92,21 +95,25 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   const sheetDatePreview = isoToSheetDate(isoDate);
   const finalCategory = category === '__CUSTOM__' ? customCategory.trim() || 'Khác' : category;
 
-  // Handler khi thay đổi Số tiền chi (Amount)
   const handleAmountChange = (val: string) => {
+    syncedAmountSourceRef.current = 'none';
     setAmountStr(val);
-    // Không tự cập nhật BE Corp hay Tín dụng
   };
 
-  // A payment source may prefill only an empty amount; edits never erase the expense.
   const handleBeCorpChange = (val: string) => {
     setBeCorpStr(val);
-    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
+    if (shouldAutoSyncAmount(amountStr, syncedAmountSourceRef.current, 'becorp')) {
+      setAmountStr(val);
+      syncedAmountSourceRef.current = nextSyncedAmountSource(val, 'becorp');
+    }
   };
 
   const handleCreditChange = (val: string) => {
     setCreditStr(val);
-    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
+    if (shouldAutoSyncAmount(amountStr, syncedAmountSourceRef.current, 'credit')) {
+      setAmountStr(val);
+      syncedAmountSourceRef.current = nextSyncedAmountSource(val, 'credit');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -214,6 +221,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  syncedAmountSourceRef.current = 'none';
                   setSheetType('Expenses');
                   if (!EXPENSE_CATEGORIES.includes(category as any)) setCategory('Ăn uống');
                 }}
@@ -228,6 +236,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  syncedAmountSourceRef.current = 'none';
                   setSheetType('Income');
                   setBeCorpStr('');
                   setCreditStr('');

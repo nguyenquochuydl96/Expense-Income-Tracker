@@ -6,6 +6,7 @@ import { isBudgetTransferRecord } from '../../src/utils/cycleUtils';
 import { aggregateContiguousMonthRange, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
 import type { TransactionRecord } from '../../src/types/finance';
 import { getCashflowSegments } from '../../src/components/CashflowSegmentedBar';
+import { syncAmountFromPaymentSource, type SyncedAmountSource } from '../../src/utils/amountSyncUtils';
 
 function toggleFromAll(selected: string[], value: string): string[] {
   return selected.length === 0 ? [value] : selected[0] === value && selected.length === 1 ? [] : [...selected, value];
@@ -29,6 +30,28 @@ test('legacy transfer filter excludes only clear transfers, not real pet or hous
 test('filter toggles narrow from all and return to all on the second tap', () => {
   assert.deepEqual(toggleFromAll([], 'Ăn uống'), ['Ăn uống']);
   assert.deepEqual(toggleFromAll(['Ăn uống'], 'Ăn uống'), []);
+});
+
+test('payment-source sync follows multi-digit input until user takes ownership of Amount', () => {
+  let state: { amountText: string; source: SyncedAmountSource } = { amountText: '', source: 'none' };
+  for (const text of ['3', '30', '300']) {
+    state = syncAmountFromPaymentSource(state.amountText, state.source, text, 'credit');
+    assert.equal(state.amountText, text);
+    assert.equal(state.source, 'credit');
+  }
+
+  state = { amountText: '300', source: 'none' };
+  state = syncAmountFromPaymentSource(state.amountText, state.source, '100', 'becorp');
+  assert.equal(state.amountText, '300');
+  state = syncAmountFromPaymentSource(state.amountText, state.source, '', 'becorp');
+  assert.equal(state.amountText, '300');
+
+  state = syncAmountFromPaymentSource('', 'none', '30', 'credit');
+  assert.equal(state.amountText, '30');
+  // Manual edit resets source ownership; later credit edits cannot overwrite 50.
+  state = { amountText: '50', source: 'none' };
+  state = syncAmountFromPaymentSource(state.amountText, state.source, '35', 'credit');
+  assert.equal(state.amountText, '50');
 });
 
 test('cashflow allocation conserves total expense with refunds and excludes transfers', () => {

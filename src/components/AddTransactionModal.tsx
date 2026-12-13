@@ -15,6 +15,7 @@ import {
   isoToSheetDate,
   parseSheetNumber,
 } from '../utils/csvParser';
+import { nextSyncedAmountSource, shouldAutoSyncAmount, type SyncedAmountSource } from '../utils/amountSyncUtils';
 
 export interface NewTransactionPayload {
   sheetType: SheetTabType;
@@ -186,6 +187,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const blurTimerRef = useRef<number | null>(null);
+  const syncedAmountSourceRef = useRef<SyncedAmountSource>('none');
 
   useEffect(() => {
     return () => {
@@ -211,6 +213,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      syncedAmountSourceRef.current = 'none';
       setErrorMsg(null);
       if (initialPreset) {
         const targetSheet = initialPreset.sheetType || 'Expenses';
@@ -263,6 +266,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   }, [isOpen, initialPreset]);
 
   const handleModeChange = (mode: ModalMode) => {
+    syncedAmountSourceRef.current = 'none';
     setModalMode(mode);
     if (mode === 'Transfer') {
       setSheetType('Expenses');
@@ -338,22 +342,26 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setShowSuggestions(false);
   };
 
-  // Handler khi thay đổi Số tiền chi (Amount)
+  // Direct amount input always releases automatic ownership from BE/Credit.
   const handleAmountChange = (val: string) => {
+    syncedAmountSourceRef.current = 'none';
     setAmountStr(val);
-    // Lưu ý: Trường hợp ngược lại thì không tự nhập BE Corp hay tín dụng
-    // vì không phải giao dịch nào cũng dùng BE hay tín dụng
   };
 
-  // A payment source may prefill an empty expense, but never overwrite a real expense amount.
   const handleBeCorpChange = (val: string) => {
     setBeCorpStr(val);
-    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
+    if (shouldAutoSyncAmount(amountStr, syncedAmountSourceRef.current, 'becorp')) {
+      setAmountStr(val);
+      syncedAmountSourceRef.current = nextSyncedAmountSource(val, 'becorp');
+    }
   };
 
   const handleCreditChange = (val: string) => {
     setCreditStr(val);
-    if (parseSheetNumber(amountStr) === 0 || !amountStr.trim()) setAmountStr(val);
+    if (shouldAutoSyncAmount(amountStr, syncedAmountSourceRef.current, 'credit')) {
+      setAmountStr(val);
+      syncedAmountSourceRef.current = nextSyncedAmountSource(val, 'credit');
+    }
   };
 
   const parsedAmount = parseSheetNumber(amountStr);
@@ -928,8 +936,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setShowBeCorp((shown) => !shown)} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showBeCorp ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>BE Corp {showBeCorp ? '✓' : '+'}</button>
-                <button type="button" onClick={() => setShowCredit((shown) => !shown)} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showCredit ? 'bg-indigo-100 border-indigo-400 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>Credit {showCredit ? '✓' : '+'}</button>
+                <button type="button" onClick={() => setShowBeCorp((shown) => {
+                  if (shown) {
+                    setBeCorpStr('');
+                    syncedAmountSourceRef.current = 'none';
+                  }
+                  return !shown;
+                })} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showBeCorp ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>BE Corp {showBeCorp ? '✓' : '+'}</button>
+                <button type="button" onClick={() => setShowCredit((shown) => {
+                  if (shown) {
+                    setCreditStr('');
+                    syncedAmountSourceRef.current = 'none';
+                  }
+                  return !shown;
+                })} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showCredit ? 'bg-indigo-100 border-indigo-400 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>Credit {showCredit ? '✓' : '+'}</button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {showBeCorp && <div>
