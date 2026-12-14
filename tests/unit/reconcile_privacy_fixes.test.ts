@@ -5,11 +5,11 @@ import path from 'node:path';
 
 import type { TransactionRecord } from '../../src/types/finance';
 import {
-  calculateCumulativeReconcileLedgerTotals,
   calculateReconcileCycleLedgerTotals,
   createReconcileDiscrepancyDraft,
 } from '../../src/utils/reconcileUtils';
 import { formatMaskedCurrency } from '../../src/utils/privacyService';
+import { calculateCumulativeBudgetRemain, computeMultiMonthRollover } from '../../src/utils/budgetUtils';
 
 const expense = (overrides: Partial<TransactionRecord>): TransactionRecord => ({
   id: 'exp-1',
@@ -65,19 +65,18 @@ test('Check tiền: reconciliation income stays strictly inside the selected cyc
   assert.equal(result.cycleCredit, 50000);
 });
 
-test('Check tiền: cumulative ledger excludes transfers through the selected month', () => {
-  const result = calculateCumulativeReconcileLedgerTotals(
-    [
+test('Check tiền: budget Total Remain excludes transfers and pre-era history', () => {
+  const result = calculateCumulativeBudgetRemain(
+    computeMultiMonthRollover([
+      income({ id: 'old-income', monthKey: '2026-03', amount: 9000000 }),
       income({ id: 'nov-income', monthKey: '2026-11', amount: 1000000 }),
       expense({ id: 'nov-expense', monthKey: '2026-11', amount: 200000 }),
-      expense({ id: 'nov-transfer', monthKey: '2026-11', amount: 900000, purchaseItem: '[Transfer] Chuyển quỹ' }),
       income({ id: 'dec-income', monthKey: '2026-12', amount: 51000000 }),
-    ],
+    ]),
     '2026-11'
   );
-  assert.equal(result.cumulativeIncome, 1000000);
-  assert.equal(result.cumulativeExpense, 200000);
-  assert.equal(result.transactionCount, 2);
+  assert.equal(result.totalRemaining, 800000);
+  assert.equal(result.currentMonthNetChange, 800000);
 });
 
 test('Check tiền: discrepancy draft defaults to the selected cycle end date', () => {
@@ -122,10 +121,10 @@ test('Privacy Mode: Runway and Monthly Report use the shared masked formatter', 
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v18 after cumulative reconcile ledger', () => {
+test('PWA: cache namespace advances to v19 after budget Total Remain reconcile', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v18'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v19'/);
 });

@@ -213,6 +213,53 @@ export function normalizeSelectedRolloverMonths(
  * Disjoint selections return isContiguous=false and zero financial totals: callers must not
  * display a misleading combined balance across skipped months.
  */
+export interface CumulativeBudgetRemain {
+  throughMonth: string | 'ALL';
+  previousMonth: string | null;
+  previousRemaining: number;
+  currentMonthNetChange: number;
+  totalRemaining: number;
+}
+
+/**
+ * Single source of truth for the CategoryBudgetTable total remain: sum the
+ * terminal rollover balance for every category through the requested month.
+ * Months before the budget-era chain are deliberately excluded.
+ */
+export function calculateCumulativeBudgetRemain(
+  rollover: MultiMonthRolloverResult,
+  throughMonth: string | 'ALL'
+): CumulativeBudgetRemain {
+  const budgetStartMonth = BUDGET_ERAS[BUDGET_ERAS.length - 1].effectiveFrom;
+  const eligibleMonths = rollover.allChronologicalMonths.filter(
+    (month) => month >= budgetStartMonth && (throughMonth === 'ALL' || month <= throughMonth)
+  );
+  const firstBudgetMonth = eligibleMonths[0] || null;
+  const targetMonth = eligibleMonths[eligibleMonths.length - 1] || null;
+  const previousMonth = eligibleMonths.length > 1 ? eligibleMonths[eligibleMonths.length - 2] : null;
+  // The generic rollover engine can include passbook rows before the first
+  // configured budget era. Remove their inherited opening carryover once so
+  // this total has the same T4/2026 scope as the budget table.
+  const preBudgetCarryover = firstBudgetMonth
+    ? rollover.allCategories.reduce(
+      (sum, category) => sum + (rollover.chain[category]?.[firstBudgetMonth]?.carryover || 0),
+      0
+    )
+    : 0;
+  const sumRemaining = (month: string | null) => month
+    ? rollover.allCategories.reduce((sum, category) => sum + (rollover.chain[category]?.[month]?.remaining || 0), 0) - preBudgetCarryover
+    : 0;
+  const previousRemaining = sumRemaining(previousMonth);
+  const totalRemaining = sumRemaining(targetMonth);
+  return {
+    throughMonth,
+    previousMonth,
+    previousRemaining,
+    currentMonthNetChange: totalRemaining - previousRemaining,
+    totalRemaining,
+  };
+}
+
 export function aggregateContiguousMonthRange(
   rollover: MultiMonthRolloverResult,
   selectedMonths: string[] | undefined,

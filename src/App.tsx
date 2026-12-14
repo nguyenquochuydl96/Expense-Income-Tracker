@@ -3027,6 +3027,7 @@ export default function App() {
                     <ReconcileCheckTienView
                       allRecords={allRecords}
                       selectedMonth={selectedMonth}
+                      budgetRollover={memoizedRolloverResult}
                       onOpenAddWithPreset={(preset) => {
                         setAddModalPreset(preset);
                         setIsAddModalOpen(true);

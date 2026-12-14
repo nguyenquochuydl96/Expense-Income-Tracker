@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 
 import { computeEffectiveMoneyValue, evaluateMoneyExpression } from '../../src/utils/mathExpression';
 import { isBudgetTransferRecord } from '../../src/utils/cycleUtils';
-import { aggregateContiguousMonthRange, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
+import { aggregateContiguousMonthRange, calculateCumulativeBudgetRemain, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
 import type { TransactionRecord } from '../../src/types/finance';
 import { getCashflowSegments, roundAllocationPercentages } from '../../src/components/CashflowSegmentedBar';
 import { syncAmountFromPaymentSource, type SyncedAmountSource } from '../../src/utils/amountSyncUtils';
-import { calculateCumulativeReconcileLedgerTotals, calculateReconcileCycleLedgerTotals } from '../../src/utils/reconcileUtils';
+
 
 function toggleFromAll(selected: string[], value: string): string[] {
   return selected.length === 0 ? [value] : selected[0] === value && selected.length === 1 ? [] : [...selected, value];
@@ -55,24 +55,24 @@ test('payment-source sync follows multi-digit input until user takes ownership o
   assert.equal(state.amountText, '50');
 });
 
-test('reconcile theoretical balance uses cumulative ledger through month plus active credit cycle', () => {
+test('reconcile reuses budget Total Remain and excludes pre-budget history', () => {
   const records: TransactionRecord[] = [
-    { id: 'income-nov', sheetType: 'Income', purchaseDate: '01/11/2026', isoDate: '2026-11-01', monthKey: '2026-11', category: 'Lương', purchaseItem: 'Lương', amount: 30000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-    { id: 'expense-nov', sheetType: 'Expenses', purchaseDate: '02/11/2026', isoDate: '2026-11-02', monthKey: '2026-11', category: 'Ăn uống', purchaseItem: 'Ăn', amount: 5000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-    { id: 'transfer-nov', sheetType: 'Expenses', purchaseDate: '03/11/2026', isoDate: '2026-11-03', monthKey: '2026-11', category: 'Khác', purchaseItem: '[Transfer] Budget', amount: 9000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-    { id: 'income-dec', sheetType: 'Income', purchaseDate: '01/12/2026', isoDate: '2026-12-01', monthKey: '2026-12', category: 'Lương', purchaseItem: 'Lương', amount: 10000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-    { id: 'credit-dec', sheetType: 'Expenses', purchaseDate: '05/12/2026', isoDate: '2026-12-05', monthKey: '2026-12', category: 'Ăn uống', purchaseItem: 'Quẹt thẻ', amount: 1000000, beCorp: 0, credit: 1000000, source: 'google_sheet' },
+    { id: 'before-budget', sheetType: 'Income', purchaseDate: '01/03/2026', isoDate: '2026-03-01', monthKey: '2026-03', category: 'Lương', purchaseItem: 'Cũ', amount: 19998000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'income-nov', sheetType: 'Income', purchaseDate: '01/11/2026', isoDate: '2026-11-01', monthKey: '2026-11', category: 'Lương', purchaseItem: 'Lương', amount: 20000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'expense-nov', sheetType: 'Expenses', purchaseDate: '02/11/2026', isoDate: '2026-11-02', monthKey: '2026-11', category: 'Ăn uống', purchaseItem: 'Ăn', amount: 2793000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'income-dec', sheetType: 'Income', purchaseDate: '01/12/2026', isoDate: '2026-12-01', monthKey: '2026-12', category: 'Lương', purchaseItem: 'Lương', amount: 53867000, beCorp: 0, credit: 0, source: 'google_sheet' },
+    { id: 'expense-dec', sheetType: 'Expenses', purchaseDate: '05/12/2026', isoDate: '2026-12-05', monthKey: '2026-12', category: 'Ăn uống', purchaseItem: 'Chi', amount: 44950000, beCorp: 0, credit: 2918000, source: 'google_sheet' },
   ];
-  const throughDecember = calculateCumulativeReconcileLedgerTotals(records, '2026-12');
-  const creditCycle = calculateReconcileCycleLedgerTotals(records, '2026-11-20', '2026-12-19');
-  assert.equal(throughDecember.cumulativeIncome - throughDecember.cumulativeExpense, 34000000);
-  assert.equal(creditCycle.cycleCredit, 1000000);
-  assert.equal(throughDecember.cumulativeIncome - throughDecember.cumulativeExpense + creditCycle.cycleCredit, 35000000);
+  const rollover = computeMultiMonthRollover(records);
+  const december = calculateCumulativeBudgetRemain(rollover, '2026-12');
+  assert.equal(december.previousRemaining, 17207000);
+  assert.equal(december.currentMonthNetChange, 8917000);
+  assert.equal(december.totalRemaining, 26124000);
+  assert.equal(december.totalRemaining + 2918000, 29042000);
 
-  const throughNovember = calculateCumulativeReconcileLedgerTotals(records, '2026-11');
-  assert.equal(throughNovember.cumulativeIncome, 30000000);
-  assert.equal(throughNovember.cumulativeExpense, 5000000);
-  assert.equal(throughNovember.transactionCount, 2);
+  const november = calculateCumulativeBudgetRemain(rollover, '2026-11');
+  assert.equal(november.totalRemaining, 17207000);
+  assert.equal(calculateCumulativeBudgetRemain(rollover, 'ALL').totalRemaining, 26124000);
 });
 
 test('cashflow percentage labels use largest remainder and always sum to 100', () => {

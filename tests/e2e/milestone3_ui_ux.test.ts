@@ -389,9 +389,9 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(reconcileSrc.includes('pendingWalletSyncRef')).toBe(true);
     expect(reconcileSrc.includes('Xóa về 0')).toBe(true);
     expect(reconcileSrc.includes('Nạp Sheet')).toBe(true);
-    // Reconciliation uses the cumulative ledger through the selected month, plus strict Credit-cycle totals.
-    expect(reconcileSrc.includes('calculateCumulativeReconcileLedgerTotals')).toBe(true);
-    expect(reconcileSrc.includes('cumulativeNet + creditTotals.cycleCredit')).toBe(true);
+    // Reconciliation reuses the CategoryBudgetTable rollover balance, plus strict Credit-cycle totals.
+    expect(reconcileSrc.includes('calculateCumulativeBudgetRemain')).toBe(true);
+    expect(reconcileSrc.includes('budgetRemain.totalRemaining + creditTotals.cycleCredit')).toBe(true);
     expect(reconcileSrc.includes('Số dư đầu kỳ')).toBe(false);
 
     const appSrc = readProjectFile('src/App.tsx');

@@ -29,10 +29,10 @@ import {
   getBillingCycleRange,
 } from '../utils/cycleUtils';
 import {
-  calculateCumulativeReconcileLedgerTotals,
   calculateReconcileCycleLedgerTotals,
   createReconcileDiscrepancyDraft,
 } from '../utils/reconcileUtils';
+import { calculateCumulativeBudgetRemain, type MultiMonthRolloverResult } from '../utils/budgetUtils';
 import { NewTransactionPayload } from './AddTransactionModal';
 import { MoneyCalculatorInput } from './MoneyCalculatorInput';
 import { evaluateMoneyExpression } from '../utils/mathExpression';
@@ -69,6 +69,7 @@ export interface HeoMeoWallets {
 interface ReconcileCheckTienViewProps {
   allRecords: TransactionRecord[];
   selectedMonth: string;
+  budgetRollover: MultiMonthRolloverResult;
   onOpenAddWithPreset: (preset: Partial<NewTransactionPayload>) => void;
   checkTienData?: CheckTienSheetData | null;
   onEditTransaction?: (tx: TransactionRecord) => void;
@@ -147,6 +148,7 @@ const DEFAULT_WALLETS: HeoMeoWallets = {
 export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = React.memo(({
   allRecords,
   selectedMonth,
+  budgetRollover,
   onOpenAddWithPreset,
   checkTienData,
   onEditTransaction,
@@ -486,29 +488,28 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [activeSubTab, cyclePreset, cycleStart, cycleEnd]);
 
-  // ═══════ SỔ SÁCH LŨY KẾ + CREDIT KỲ SAO KÊ ═══════
+  // ═══════ TOTAL REMAIN NGÂN SÁCH + CREDIT KỲ SAO KÊ ═══════
+  // Reuse the exact rollover chain rendered in CategoryBudgetTable.
   const cumulativeThroughMonth = selectedMonth === 'ALL' ? 'ALL' : selectedMonth;
   const activeCreditReconcileCycle = useMemo(
     () => getBillingCycleRange(activeReconcileMonth, 20, 19),
     [activeReconcileMonth]
   );
   const cumulativeReconcileStats = useMemo(() => {
-    const cumulativeTotals = calculateCumulativeReconcileLedgerTotals(allRecords, cumulativeThroughMonth);
+    const budgetRemain = calculateCumulativeBudgetRemain(budgetRollover, cumulativeThroughMonth);
     const creditTotals = calculateReconcileCycleLedgerTotals(
       allRecords,
       activeCreditReconcileCycle.startDate,
       activeCreditReconcileCycle.endDate
     );
-    const cumulativeNet = cumulativeTotals.cumulativeIncome - cumulativeTotals.cumulativeExpense;
-    const theoreticalRemaining = cumulativeNet + creditTotals.cycleCredit;
+    const theoreticalRemaining = budgetRemain.totalRemaining + creditTotals.cycleCredit;
     return {
-      ...cumulativeTotals,
+      ...budgetRemain,
       ...creditTotals,
-      cumulativeNet,
       theoreticalRemaining,
       discrepancy: totalRealMoney - theoreticalRemaining,
     };
-  }, [allRecords, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
+  }, [allRecords, budgetRollover, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
 
   // ═══════ BE CORP SUBSIDY TRACKER (2.5M / THÁNG) ═══════
   const [beSubsidyQuota, setBeSubsidyQuota] = useState<number>(() => {
@@ -707,12 +708,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <div className="flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-teal-700 dark:text-teal-400" />
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  <span className="sm:hidden">Đối soát Check tiền</span>
-                  <span className="hidden sm:inline">Đối Soát Check Tiền — Lũy Kế Thu − Chi + Credit</span>
+                  <span>Đối Soát Check Tiền</span>
                 </h2>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Tự động cộng dồn Thu − Chi từ đầu sổ đến tháng đang xem, rồi cộng riêng Credit chưa trừ tiền mặt của kỳ sao kê.
+              <p className="min-w-0 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Lũy kế ngân sách còn lại + Credit chưa thanh toán
               </p>
             </div>
 
@@ -840,14 +840,17 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     <div className="min-w-0">
                       <div className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1">
                         <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Lũy kế Thu − Chi (đến {cumulativeThroughMonth === 'ALL' ? 'nay' : `T${cumulativeThroughMonth.slice(5)}/${cumulativeThroughMonth.slice(0, 4)}`})</span>
+                        <span>Lũy kế ngân sách còn lại (đến {cumulativeReconcileStats.throughMonth === 'ALL' ? 'nay' : `T${cumulativeReconcileStats.throughMonth.slice(5)}/${cumulativeReconcileStats.throughMonth.slice(0, 4)}`})</span>
                       </div>
                       <span className="block text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                        Tổng thu {renderMoney(cumulativeReconcileStats.cumulativeIncome)} − Tổng chi {renderMoney(cumulativeReconcileStats.cumulativeExpense)} · {cumulativeReconcileStats.transactionCount} giao dịch
+                        {cumulativeReconcileStats.previousMonth
+                          ? `Kỳ trước ${renderMoney(cumulativeReconcileStats.previousRemaining, true)} · `
+                          : ''}
+                        Thu − Chi kỳ này {renderMoney(cumulativeReconcileStats.currentMonthNetChange, true)}
                       </span>
                     </div>
                     <span className="shrink-0 font-mono-tabular font-extrabold text-emerald-700 dark:text-emerald-400 text-sm">
-                      {renderMoney(cumulativeReconcileStats.cumulativeNet, true)}
+                      {renderMoney(cumulativeReconcileStats.totalRemaining, true)}
                     </span>
                   </div>
 
