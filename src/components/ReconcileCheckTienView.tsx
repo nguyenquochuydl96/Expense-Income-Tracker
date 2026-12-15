@@ -13,7 +13,6 @@ import {
   Smartphone,
   HandCoins,
   ChevronRight,
-  TrendingDown,
   TrendingUp,
   RotateCcw,
   RefreshCw,

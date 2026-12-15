@@ -1,7 +1,7 @@
-# Project: Expense & Income Tracker ("Sổ thu chi Chuối & Đậu") — Comprehensive App Overhaul & Hardening
+# Project: Heo & Mèo Finance — Architecture & Maintenance Guide
 
 ## Architecture
-- **Framework & Core**: React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4.
+- **Framework & Core**: React 19, TypeScript, Vite 8, Tailwind CSS v4.
 - **State Management & Data Layer**:
   - In-memory React state in `App.tsx` with optimistic updates.
   - Asynchronous background synchronization with Google Sheets API and Apps Script Web App.
@@ -12,6 +12,7 @@
 - **Accounting & Business Engine**:
   - Dual billing cycles: BE Corp (26th–25th) and Credit Cards (20th–19th).
   - Multi-month envelope budgeting with rollover carryovers, dedicated income allocations, and virtual transfers.
+  - Check tiền theoretical balance = budget Total Remain through the selected month + unpaid Credit in the active 20th–19th statement cycle.
   - Daily living runway calculation and burn rate metrics.
 
 ---
@@ -83,13 +84,13 @@ Every defect, performance bottleneck, UX/UI requirement, and accounting integrit
 
 ## Code Layout
 - `src/components/`:
-  - `TransactionLedgerTable.tsx`, `CategoryBudgetTable.tsx`, `MultiMonthSummaryTable.tsx`, `DailyLivingRunwayWidget.tsx`, `CalendarHeatmapView.tsx`
+  - `TransactionLedgerTable.tsx`, `CategoryBudgetTable.tsx`, `DailyLivingRunwayWidget.tsx`, `CalendarHeatmapView.tsx`
   - Modals: `AddTransactionModal.tsx`, `EditTransactionModal.tsx`, `MonthlyReportCardModal.tsx`, `PwaInstallModal.tsx`
   - UI helpers: `AnimatedCurrency.tsx`, `SkeletonLoaders.tsx`
 - `src/services/`:
-  - `googleSheetsService.ts`, `appsScriptService.ts`, `firebaseAuth.ts`, `indexedDbService.ts`
+  - `googleSheetsService.ts`, `appsScriptService.ts`, `firebaseAuth.ts`, `authStorage.ts`
 - `src/utils/`:
-  - `budgetUtils.ts`, `cycleUtils.ts`, `privacyService.ts`, `themeService.ts`, `formatters.ts`
+  - `budgetUtils.ts`, `cycleUtils.ts`, `reconcileUtils.ts`, `privacyService.ts`, `themeService.ts`, `csvParser.ts`
 - `src/index.css`: Tailwind v4 theme tokens, layer utilities, dark mode classes
 - `tests/`:
   - E2E testing harness, fixtures, tier runners, stress generators
