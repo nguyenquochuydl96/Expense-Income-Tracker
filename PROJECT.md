@@ -1,5 +1,9 @@
 # Project: Heo & Mèo Finance — Architecture & Maintenance Guide
 
+> ## Production Google Sheet data protection
+> - Never send any write request (`add`, `update`, `delete`, `append`, `updateCheckTienWallets`, `doPost`) to a real Apps Script/Google Sheet URL (`script.google.com/macros/s/...`) for testing, smoke checks, or rollback experiments.
+> - All unit, E2E, Playwright, Node and curl checks use mock/local seed only; live sync verification is performed manually by the owner in the app.
+
 ## Architecture
 - **Framework & Core**: React 19, TypeScript, Vite 8, Tailwind CSS v4.
 - **State Management & Data Layer**:

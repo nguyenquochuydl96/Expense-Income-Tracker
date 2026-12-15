@@ -1,5 +1,10 @@
 # Project Rules & Context: Heo & Mèo Finance (Expense-Income-Tracker)
 
+> ## CẤM GHI DỮ LIỆU GOOGLE SHEET PRODUCTION
+> - Tuyệt đối không gửi request ghi (`add`, `update`, `delete`, `append`, `updateCheckTienWallets`, `doPost`) tới URL Google Apps Script/Google Sheet thật (`script.google.com/macros/s/...`) để test, smoke test hay kiểm tra thử — kể cả khi dự định xóa lại.
+> - Unit test, E2E, Playwright, Node script và curl chỉ dùng mock/seed local; không được đụng Google Sheet production.
+> - Khi cần xác minh đồng bộ thật, chỉ hướng dẫn chủ máy tự thao tác trên app; không tự tạo giao dịch test.
+
 Dự án này là ứng dụng web quản lý thu chi cá nhân tích hợp Google Sheets API và Firebase Auth.
 
 ## Bắt buộc đọc khi bắt đầu phiên làm việc
