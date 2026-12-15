@@ -1,8 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { TransactionRecord, EXPENSE_CATEGORIES, BudgetTransferRecord } from '../types/finance';
-import { formatCurrency, formatNumberForSheet } from '../utils/csvParser';
+import { formatCurrency } from '../utils/csvParser';
 import { CategoryBadge } from '../utils/categoryIcons';
-import { DailyLivingRunwayWidget } from './DailyLivingRunwayWidget';
 import { usePrivacyMode } from '../utils/privacyService';
 import {
   computeMultiMonthRollover,
@@ -23,7 +22,6 @@ import {
   TrendingUp,
   Edit3,
   RotateCcw,
-  BarChart3,
   Check,
   History,
 } from 'lucide-react';
@@ -37,6 +35,10 @@ export {
 };
 export type { RolloverMode };
 
+export function sortBudgetCategories<T extends { category: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => a.category.localeCompare(b.category, 'vi', { sensitivity: 'base' }));
+}
+
 interface CategoryBudgetTableProps {
   recordsInPeriod: TransactionRecord[];
   allRecords: TransactionRecord[];
@@ -48,9 +50,6 @@ interface CategoryBudgetTableProps {
   selectedCategories?: string[];
   onSelectCategories?: (cats: string[]) => void;
   onToggleCategory?: (cat: string) => void;
-  onShowCharts?: () => void;
-  showChartsButton?: boolean;
-  onOpenTransfer?: () => void;
   budgetTransfers?: BudgetTransferRecord[];
   isPrivate?: boolean;
   precomputedRollover?: MultiMonthRolloverResult;
@@ -71,9 +70,6 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
   selectedCategories,
   onSelectCategories,
   onToggleCategory,
-  onShowCharts,
-  showChartsButton = false,
-  onOpenTransfer,
   budgetTransfers = [],
   isPrivate: propIsPrivate,
   precomputedRollover,
@@ -144,7 +140,6 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
     }
   }, [propRolloverMode]);
 
-  const [viewTab, setViewTab] = useState<'month_detail' | 'multi_month_matrix'>('month_detail');
   const [isEditingBudgets, setIsEditingBudgets] = useState<boolean>(false);
   const [tempPercentages, setTempPercentages] = useState<Record<string, number>>({});
   const [filterMode, setFilterMode] = useState<'all' | 'over_budget' | 'under_budget'>('all');
@@ -266,9 +261,9 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
         };
       });
 
-      items.sort((a, b) => b.spent - a.spent);
+      const sortedItems = sortBudgetCategories(items);
 
-      const totalBaseBudget = items.reduce((s, i) => s + i.baseBudget, 0);
+      const totalBaseBudget = sortedItems.reduce((s, i) => s + i.baseBudget, 0);
       const totalDedicatedIncome = items.reduce((s, i) => s + (i.dedicatedIncome || 0), 0);
       const totalCarryover = items.reduce((s, i) => s + i.carryover, 0);
       const totalEffectiveBudget = items.reduce((s, i) => s + i.effectiveBudget, 0);
@@ -277,7 +272,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
       const overallPctUsed = totalEffectiveBudget > 0 ? (totalSpent / totalEffectiveBudget) * 100 : 0;
 
       return {
-        items,
+        items: sortedItems,
         totalBaseBudget,
         totalDedicatedIncome,
         totalCarryover,
@@ -330,9 +325,9 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
       };
     });
 
-    items.sort((a, b) => b.spent - a.spent);
+    const sortedItems = sortBudgetCategories(items);
 
-    const totalBaseBudget = items.reduce((s, i) => s + i.baseBudget, 0);
+    const totalBaseBudget = sortedItems.reduce((s, i) => s + i.baseBudget, 0);
     const totalDedicatedIncome = items.reduce((s, i) => s + (i.dedicatedIncome || 0), 0);
     const totalCarryover = items.reduce((s, i) => s + i.carryover, 0);
     const totalEffectiveBudget = items.reduce((s, i) => s + i.effectiveBudget, 0);
@@ -341,7 +336,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
     const overallPctUsed = totalEffectiveBudget > 0 ? (totalSpent / totalEffectiveBudget) * 100 : 0;
 
     return {
-      items,
+      items: sortedItems,
       totalBaseBudget,
       totalDedicatedIncome,
       totalCarryover,
@@ -487,43 +482,6 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
 
         {/* Action Controls - Decluttered & Grouped */}
         <div className="flex min-w-0 items-center gap-2 flex-wrap max-w-full">
-          {/* Group 1: View Tab Switcher (Chi tiết tháng / Ma trận Đa tháng / Xem biểu đồ) */}
-          <div className="flex max-w-full items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl text-xs border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setViewTab('month_detail')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
-                viewTab === 'month_detail'
-                  ? 'theme-btn-active font-semibold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60'
-              }`}
-            >
-              <span>Chi tiết</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewTab('multi_month_matrix')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
-                viewTab === 'multi_month_matrix'
-                  ? 'theme-btn-active font-semibold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/60'
-              }`}
-            >
-              <span>Đa tháng ({allChronologicalMonths.length}T)</span>
-            </button>
-            {showChartsButton && onShowCharts && (
-              <button
-                type="button"
-                onClick={onShowCharts}
-                className="px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer text-slate-600 dark:text-slate-300 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 flex items-center gap-1.5"
-                title="Bật / tắt biểu đồ tỷ trọng & dòng tiền"
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                <span>Biểu đồ</span>
-              </button>
-            )}
-          </div>
-
           {/* Group 2: Rollover Mode Segmented Control (Lũy kế đầy đủ / Chỉ trừ bội chi / Độc lập) */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl text-xs border border-slate-200/80 dark:border-slate-700/80 shadow-2xs shrink-0">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 pl-2 pr-1 flex items-center gap-1 shrink-0">
@@ -685,19 +643,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
         </div>
       )}
 
-      {/* VIEW TAB 1: CHI TIẾT THÁNG (KÈM CẤN TRỪ LŨY KẾ) */}
-      {viewTab === 'month_detail' && (
-        <>
-          {/* Smart Living Runway Forecast Widget */}
-          <DailyLivingRunwayWidget
-            selectedMonth={selectedMonth}
-            selectedMonthsCount={selectedMonth === 'ALL' ? 0 : (selectedMonths?.length || 1)}
-            items={currentViewStats.items}
-            onSelectCategory={onSelectCategory}
-            selectedCategory={selectedCategory}
-            isPrivate={_effectiveIsPrivate}
-          />
-
+      {/* CATEGORY BUDGET DETAIL */}
           {/* ═══════ MOBILE CATEGORY BUDGET CARDS (< 768px) ═══════ */}
           <div className="block md:hidden space-y-3 mb-5">
             {displayedItems.map((item) => {
@@ -1200,102 +1146,6 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
               )}
             </div>
           )}
-        </>
-      )}
-
-      {/* VIEW TAB 2: MA TRẬN LŨY KẾ ĐA THÁNG (CẤN TRỪ LIÊN TỤC QUA CÁC THÁNG) */}
-      {viewTab === 'multi_month_matrix' && (
-        <div className="overflow-x-auto -mx-5 px-5">
-          <div className="mb-3 p-3 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/80 text-xs text-indigo-900 dark:text-indigo-200 flex items-center gap-2">
-            <History className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span>
-              <strong>Ma trận cấn trừ đa tháng:</strong> Hiển thị chuỗi lũy kế số dư của từng hạng mục tiêu dùng từ {allChronologicalMonths[0]} đến {allChronologicalMonths[allChronologicalMonths.length - 1]}. Nếu tháng trước bị bội chi (-), ngân sách khả dụng của tháng kế tiếp sẽ tự động bị khấu trừ phần bội chi đó.
-            </span>
-          </div>
-
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-300">
-                <th className="py-2.5 px-3 sticky left-0 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 z-10 w-32 sm:w-44 shadow-xs">
-                  Hạng mục tiêu dùng
-                </th>
-                <th className="py-2.5 px-2 text-center w-16 text-slate-700 dark:text-slate-300">Tỷ lệ</th>
-                {allChronologicalMonths.map((mKey) => {
-                  const [y, m] = mKey.split('-');
-                  const label = `T${parseInt(m, 10)}/${y.slice(2)}`;
-                  const isCurrent =
-                    selectedMonths && selectedMonths.length > 0
-                      ? selectedMonths.includes(mKey)
-                      : selectedMonth === mKey;
-                  return (
-                    <th
-                      key={mKey}
-                      className={`py-2.5 px-3 text-right whitespace-nowrap ${
-                        isCurrent
-                          ? 'bg-sky-100/90 dark:bg-sky-950/70 text-sky-900 dark:text-sky-300 font-bold border-b-2 border-sky-600'
-                          : 'text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {label} (Khả dụng / Đã chi)
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono-tabular">
-              {allCategories.map((cat) => {
-                const pct = percentages[cat] ?? 0;
-                return (
-                  <tr key={cat} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
-                    <td className="py-2.5 px-3 font-sans sticky left-0 bg-white dark:bg-slate-900 z-10 w-32 sm:w-44 whitespace-nowrap shadow-xs">
-                      <CategoryBadge category={cat} compact />
-                    </td>
-                    <td className="py-2.5 px-2 text-center font-bold text-slate-600 dark:text-slate-400 text-[11px]">
-                      {pct.toFixed(1)}%
-                    </td>
-                    {allChronologicalMonths.map((mKey) => {
-                      const mData = multiMonthRolloverData.chain[cat]?.[mKey];
-                      if (!mData) return <td key={mKey} className="py-2.5 px-3 text-right text-slate-300 dark:text-slate-600">—</td>;
-
-                      const isCurrent =
-                        selectedMonths && selectedMonths.length > 0
-                          ? selectedMonths.includes(mKey)
-                          : selectedMonth === mKey;
-                      const isOver = mData.remaining < 0;
-
-                      return (
-                        <td
-                          key={mKey}
-                          className={`py-2.5 px-3 text-right whitespace-nowrap ${
-                            isCurrent ? 'bg-sky-50/40 dark:bg-sky-950/30' : ''
-                          }`}
-                        >
-                          <div className="flex flex-col items-end gap-0.5">
-                            <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                              {_effectiveIsPrivate ? '•••••• / ••••••' : `${formatNumberForSheet(mData.spent)} / ${formatNumberForSheet(mData.effectiveBudget)}`}
-                            </div>
-                            <div className="text-[10px]">
-                              {isOver ? (
-                                <span className="text-rose-700 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/60 px-1 rounded">
-                                  Bội chi -{_effectiveIsPrivate ? '••••••' : formatNumberForSheet(Math.abs(mData.remaining))}
-                                </span>
-                              ) : (
-                                <span className="text-emerald-700 dark:text-emerald-400 font-medium bg-emerald-50 dark:bg-emerald-950/60 px-1 rounded">
-                                  Dư +{_effectiveIsPrivate ? '••••••' : formatNumberForSheet(mData.remaining)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
     </section>
   );
 });

@@ -69,63 +69,6 @@ export const TableSkeletonLoader: React.FC<SkeletonProps> = ({
 };
 
 /**
- * Shimmer Chart Skeleton Loader
- * Mimics donut and bar chart analytics cards
- */
-export const ChartSkeletonLoader: React.FC<SkeletonProps> = ({
-  label = 'Đang tải biểu đồ phân tích...',
-  className = '',
-}) => {
-  return (
-    <div
-      className={`p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden ${className}`}
-      role="status"
-      aria-label={label}
-    >
-      <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-800 animate-shimmer" />
-          <div className="h-4 w-40 bg-slate-200 dark:bg-slate-800 rounded animate-shimmer" />
-        </div>
-        <div className="h-6 w-24 bg-slate-100 dark:bg-slate-800 rounded-lg animate-shimmer" />
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-        {/* Donut Circle Outline Skeleton */}
-        <div className="md:col-span-5 flex justify-center items-center py-4">
-          <div className="w-40 h-40 rounded-full border-8 border-slate-100 dark:border-slate-800/80 animate-shimmer flex items-center justify-center relative">
-            <div className="w-20 h-20 rounded-full bg-slate-50 dark:bg-slate-900 border-4 border-slate-100 dark:border-slate-800" />
-          </div>
-        </div>
-
-        {/* Legend / Bar Items Skeleton */}
-        <div className="md:col-span-7 space-y-3">
-          {[1, 2, 3, 4].map((idx) => (
-            <div key={idx} className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <div className="h-3 w-28 bg-slate-200 dark:bg-slate-700 rounded animate-shimmer" />
-                <div className="h-3 w-16 bg-slate-200 dark:bg-slate-700 rounded animate-shimmer" />
-              </div>
-              <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-slate-200 dark:bg-slate-700 rounded-full animate-shimmer"
-                  style={{ width: `${80 - idx * 16}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-center gap-2 pt-4 mt-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-ping" />
-        <span>{label}</span>
-      </div>
-    </div>
-  );
-};
-
-/**
  * Shimmer Reconcile Skeleton Loader
  * Mimics ReconcileCheckTienView layout (wallet cards + audit list)
  */

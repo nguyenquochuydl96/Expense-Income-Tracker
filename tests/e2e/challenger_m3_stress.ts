@@ -254,24 +254,24 @@ describe('Challenger M3.4: Suspense Shimmer Skeleton Fallbacks & CLS Prevention'
     return fs.readFileSync(path.join(projectRoot, relPath), 'utf-8');
   };
 
-  test('CH3.4.1: SkeletonLoaders exports 4 thematic shimmers with role="status"', () => {
+  test('CH3.4.1: SkeletonLoaders retains 3 required shimmers with role="status"', () => {
     const skeletonCode = readProjectFile('src/components/SkeletonLoaders.tsx');
 
     expect(skeletonCode.includes('export const TableSkeletonLoader')).toBe(true);
-    expect(skeletonCode.includes('export const ChartSkeletonLoader')).toBe(true);
     expect(skeletonCode.includes('export const ReconcileSkeletonLoader')).toBe(true);
     expect(skeletonCode.includes('export const SheetSyncSkeletonLoader')).toBe(true);
+    expect(skeletonCode.includes('ChartSkeletonLoader')).toBe(false);
 
     const matchesRoleStatus = skeletonCode.match(/role="status"/g) || [];
-    expect(matchesRoleStatus.length).toBeGreaterThanOrEqual(4);
+    expect(matchesRoleStatus.length).toBeGreaterThanOrEqual(3);
   });
 
   test('CH3.4.2: All view-level lazy chunks in App.tsx have dedicated skeleton fallbacks', () => {
     const appCode = readProjectFile('src/App.tsx');
 
-    // The removed dashboard matrix no longer has a lazy chunk; remaining chunks retain skeleton coverage.
+    // Matrix and charts were removed; remaining lazy chunks retain skeleton coverage.
     expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader label="Đang tải bảng ngân sách hạng mục..." />}>')).toBe(true);
-    expect(appCode.includes('<Suspense fallback={<ChartSkeletonLoader label="Đang tải biểu đồ phân tích dòng tiền..." />}>')).toBe(true);
+    expect(appCode.includes('AnalyticsCharts')).toBe(false);
     expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader label="Đang nạp lịch chi tiêu trực quan..." />}>')).toBe(true);
     expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader label="Đang tải sổ chi tiết giao dịch..." />}>')).toBe(true);
     expect(appCode.includes('<Suspense fallback={<ReconcileSkeletonLoader label="Đang nạp màn hình đối soát ví & thẻ..." />}>')).toBe(true);
@@ -323,11 +323,10 @@ describe('Challenger M3.5: Theme Contrast & Color Integrity Verification', () =>
     expect(css.includes('background-color: #0f172a !important;')).toBe(true);
   });
 
-  test('CH3.5.3: Donut chart separator stroke dynamically references var(--card) theme token', () => {
-    const chartCode = readProjectFile('src/components/AnalyticsCharts.tsx');
-
-    expect(chartCode.includes('stroke-[var(--card)]')).toBe(true);
-    expect(chartCode.includes('stroke="var(--card, #FFFFFF)"')).toBe(true);
+  test('CH3.5.3: Compact dashboard no longer references the removed chart component', () => {
+    const appCode = readProjectFile('src/App.tsx');
+    expect(appCode.includes('AnalyticsCharts')).toBe(false);
+    expect(fs.existsSync(path.join(projectRoot, 'src/components/AnalyticsCharts.tsx'))).toBe(false);
   });
 
   test('CH3.5.4: Dynamic meta theme-color syncs across light and dark modes', () => {

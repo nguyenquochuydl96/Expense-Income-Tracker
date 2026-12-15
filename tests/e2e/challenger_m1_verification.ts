@@ -514,27 +514,14 @@ describe('Challenger M1.3: Daily Living Runway Widget Edge Cases', () => {
     expect(safeMetrics.card2Badge.label.includes('Dưới hạn mức an toàn')).toBe(true);
   });
 
-  test('M1.3.7: Static AST & source audit of DailyLivingRunwayWidget.tsx implementation', () => {
+  test('M1.3.7: Daily runway widget was intentionally removed from the compact dashboard', () => {
     const fs = require('node:fs');
     const path = require('node:path');
-    const widgetPath = path.resolve(process.cwd(), 'src/components/DailyLivingRunwayWidget.tsx');
-    const content = fs.readFileSync(widgetPath, 'utf-8');
-
-    // 1. Confirm '|| isPast' is completely purged from isPacingSafe calculation
-    expect(content.includes('diff >= 0 || isPast')).toBe(false);
-
-    // 2. Confirm 'const isPacingSafe = diff >= 0;' is present
-    expect(content.includes('const isPacingSafe = diff >= 0;')).toBe(true);
-
-    // 3. Confirm dateMetrics.isPast branches totalRemaining >= 0
-    expect(content.includes('dateMetrics.isPast ?')).toBe(true);
-    expect(content.includes('summary.totalRemaining >= 0 ?')).toBe(true);
-
-    // 4. Confirm exact Vietnamese strings
-    expect(content.includes('Trong định mức ngân sách')).toBe(true);
-    expect(content.includes('Vượt ngân sách kỳ')).toBe(true);
-    expect(content.includes('Dưới hạn mức an toàn')).toBe(true);
-    expect(content.includes('Vượt nhịp độ an toàn')).toBe(true);
+    const root = process.cwd();
+    const widgetPath = path.resolve(root, 'src/components/DailyLivingRunwayWidget.tsx');
+    const budgetPath = path.resolve(root, 'src/components/CategoryBudgetTable.tsx');
+    expect(fs.existsSync(widgetPath)).toBe(false);
+    expect(fs.readFileSync(budgetPath, 'utf-8').includes('DailyLivingRunwayWidget')).toBe(false);
   });
 });
 

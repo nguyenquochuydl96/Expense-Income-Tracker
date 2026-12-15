@@ -68,14 +68,10 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
     expect(reconcileCode.includes('dark:text-amber-300')).toBe(true);
   });
 
-  /* ═════════════════════════════════════════════════════════════════════
-     2. Feature 18: SVG Donut Chart Stroke & RootErrorBoundary Dark Mode
-     ═════════════════════════════════════════════════════════════════════ */
-  it('M3.4: SVG Donut Chart separator stroke harmonizes with dark mode theme token', () => {
-    const chartCode = readProjectFile('src/components/AnalyticsCharts.tsx');
-
-    expect(chartCode.includes('stroke-[var(--card)]')).toBe(true);
-    expect(chartCode.includes('stroke="var(--card, #FFFFFF)"')).toBe(true);
+  it('M3.4: Removed chart component is no longer referenced by the compact dashboard', () => {
+    const appCode = readProjectFile('src/App.tsx');
+    expect(appCode.includes('AnalyticsCharts')).toBe(false);
+    expect(fs.existsSync(path.join(process.cwd(), 'src/components/AnalyticsCharts.tsx'))).toBe(false);
   });
 
   it('M3.5: RootErrorBoundary provides styled dark mode UI and 44px retry targets', () => {
@@ -211,15 +207,15 @@ describe('Milestone 3 UI/UX Polish, Themes, Mobile Safe Areas & Accessibility', 
   /* ═════════════════════════════════════════════════════════════════════
      7. Feature 24: Shimmer Skeleton Fallbacks
      ═════════════════════════════════════════════════════════════════════ */
-  it('M3.15: Reusable shimmer skeleton loaders are exported and utilized as Suspense fallbacks', () => {
+  it('M3.15: Remaining lazy views retain dedicated skeleton fallbacks after chart removal', () => {
     const skeletonCode = readProjectFile('src/components/SkeletonLoaders.tsx');
     expect(skeletonCode.includes('export const TableSkeletonLoader')).toBe(true);
-    expect(skeletonCode.includes('export const ChartSkeletonLoader')).toBe(true);
     expect(skeletonCode.includes('export const ReconcileSkeletonLoader')).toBe(true);
     expect(skeletonCode.includes('export const SheetSyncSkeletonLoader')).toBe(true);
+    expect(skeletonCode.includes('ChartSkeletonLoader')).toBe(false);
 
     const appCode = readProjectFile('src/App.tsx');
-    expect(appCode.includes('<Suspense fallback={<ChartSkeletonLoader')).toBe(true);
+    expect(appCode.includes('AnalyticsCharts')).toBe(false);
     expect(appCode.includes('<Suspense fallback={<ReconcileSkeletonLoader')).toBe(true);
     expect(appCode.includes('<Suspense fallback={<SheetSyncSkeletonLoader')).toBe(true);
     expect(appCode.includes('<Suspense fallback={<TableSkeletonLoader')).toBe(true);

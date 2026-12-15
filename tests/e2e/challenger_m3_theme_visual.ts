@@ -270,10 +270,10 @@ describe('Empirical Challenger M3: Theme & Visual Stress Verification', () => {
     expect(css.includes('background-color: #0f172a !important;')).toBe(true);
     expect(css.includes('color: #F8FAFC !important;')).toBe(true);
 
-    // Chart separator stroke harmonization
-    const chartCode = readProjectFile('src/components/AnalyticsCharts.tsx');
-    expect(chartCode.includes('stroke-[var(--card)]')).toBe(true);
-    expect(chartCode.includes('stroke="var(--card, #FFFFFF)"')).toBe(true);
+    // Analytics chart was intentionally removed from the compact dashboard.
+    const appCode = readProjectFile('src/App.tsx');
+    expect(appCode.includes('AnalyticsCharts')).toBe(false);
+    expect(fs.existsSync(path.join(projectRoot, 'src/components/AnalyticsCharts.tsx'))).toBe(false);
 
     // Error boundary dark styling
     const mainCode = readProjectFile('src/main.tsx');
@@ -405,8 +405,9 @@ describe('Empirical Challenger M3: Theme & Visual Stress Verification', () => {
     const budgetCode = readProjectFile('src/components/CategoryBudgetTable.tsx');
     const editModalCode = readProjectFile('src/components/EditTransactionModal.tsx');
 
-    // The remaining budget table uses theme tokens for active controls and highlights.
-    expect(budgetCode.includes('theme-btn-active')).toBe(true);
+    // The removed view switcher no longer needs theme-btn-active; rollover controls remain themed.
+    expect(budgetCode.includes('theme-btn-active')).toBe(false);
+    expect(budgetCode.includes("rolloverMode === 'full'")).toBe(true);
 
     // Adversarial finding: EditTransactionModal uses bg-sky-600 on submit button
     const hasSkyInEditModal = editModalCode.includes('bg-sky-600');
@@ -440,7 +441,7 @@ describe('Empirical Challenger M3: Theme & Visual Stress Verification', () => {
 
     // Accessibility attributes: role="status" and aria-label
     const roleStatusMatches = skeletonCode.match(/role="status"/g);
-    expect(roleStatusMatches !== null && roleStatusMatches.length >= 4).toBe(true);
+    expect(roleStatusMatches !== null && roleStatusMatches.length >= 3).toBe(true);
     expect(skeletonCode.includes('aria-label={label}')).toBe(true);
 
     // Shimmer pulse animation class

@@ -102,10 +102,10 @@ test('Privacy Mode: masked formatter preserves sign but never reveals VND amount
   assert.equal(formatMaskedCurrency(-500000), '-•••••• ₫');
 });
 
-test('Privacy Mode: Runway and Monthly Report use the shared masked formatter', () => {
+test('Privacy Mode: removed runway is not rendered and Monthly Report keeps shared masking', () => {
   const root = process.cwd();
-  const runway = fs.readFileSync(
-    path.join(root, 'src/components/DailyLivingRunwayWidget.tsx'),
+  const budgetTable = fs.readFileSync(
+    path.join(root, 'src/components/CategoryBudgetTable.tsx'),
     'utf8'
   );
   const report = fs.readFileSync(
@@ -113,18 +113,18 @@ test('Privacy Mode: Runway and Monthly Report use the shared masked formatter', 
     'utf8'
   );
 
-  assert.match(runway, /formatMaskedCurrency/);
-  assert.match(runway, /const renderMoney/);
+  assert.equal(fs.existsSync(path.join(root, 'src/components/DailyLivingRunwayWidget.tsx')), false);
+  assert.doesNotMatch(budgetTable, /DailyLivingRunwayWidget/);
   assert.match(report, /formatMaskedCurrency/);
   assert.match(report, /const renderMoney/);
   assert.match(report, /handleCopySummary/);
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v19 after budget Total Remain reconcile', () => {
+test('PWA: cache namespace advances to v20 after dashboard simplification', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v19'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v20'/);
 });

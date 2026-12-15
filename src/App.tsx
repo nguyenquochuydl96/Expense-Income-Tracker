@@ -103,7 +103,6 @@ const EMPTY_CATEGORIES_ARRAY: string[] = [];
 
 import {
   TableSkeletonLoader,
-  ChartSkeletonLoader,
   ReconcileSkeletonLoader,
   SheetSyncSkeletonLoader,
 } from './components/SkeletonLoaders';
@@ -135,9 +134,6 @@ const ReconcileCheckTienView = lazy(() =>
 );
 const SheetSyncPanel = lazy(() =>
   import('./components/SheetSyncPanel').then((m) => ({ default: m.SheetSyncPanel }))
-);
-const AnalyticsCharts = lazy(() =>
-  import('./components/AnalyticsCharts').then((m) => ({ default: m.AnalyticsCharts }))
 );
 
 type ActiveTab = 'dashboard' | 'ledger' | 'reconcile' | 'sync';
@@ -287,9 +283,6 @@ export default function App() {
 
   // Monthly Report Card Modal state
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
-
-  // Toggle for secondary analytics charts (Bar & Donut)
-  const [showCharts, setShowCharts] = useState<boolean>(false);
 
   // Add Modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -2296,10 +2289,6 @@ export default function App() {
     setDeletingTransaction(tx);
   }, []);
 
-  const handleToggleCharts = useCallback(() => {
-    setShowCharts((prev) => !prev);
-  }, []);
-
   const handleOpenTransfer = useCallback(() => {
     setAddModalPreset({ note: 'TRANSFER_MODE' });
     setIsAddModalOpen(true);
@@ -2951,9 +2940,6 @@ export default function App() {
                     selectedCategories={isAllCategoriesSelected ? EMPTY_CATEGORIES_ARRAY : selectedCategories}
                     onSelectCategories={handleSelectCategories}
                     onToggleCategory={handleToggleCategory}
-                    showChartsButton={true}
-                    onShowCharts={handleToggleCharts}
-                    onOpenTransfer={handleOpenTransfer}
                     budgetTransfers={budgetTransfers}
                     isPrivate={isPrivate}
                     precomputedRollover={memoizedRolloverResult}
@@ -2963,26 +2949,6 @@ export default function App() {
                     onPercentagesChange={setCustomPercentages}
                   />
                 </Suspense>
-
-                {/* ═══════ OPTIONAL: BIỂU ĐỒ BỔ TRỢ (TOP CHI TIÊU & TỶ TRỌNG) KHI BẬT ═══════ */}
-                {showCharts && (
-                  <Suspense fallback={<ChartSkeletonLoader label="Đang tải biểu đồ phân tích dòng tiền..." />}>
-                    <AnalyticsCharts
-                      expensesInPeriod={periodRecords}
-                      allRecords={allRecords}
-                      selectedMonth={selectedMonth}
-                      selectedMonths={selectedMonths}
-                      onSelectMonth={handleSelectMonth}
-                      onToggleMonth={handleToggleMonth}
-                      selectedCategoryFilter={selectedCategory}
-                      onSelectCategoryFilter={handleSelectCategory}
-                      selectedCategories={isAllCategoriesSelected ? EMPTY_CATEGORIES_ARRAY : selectedCategories}
-                      onToggleCategoryFilter={handleToggleCategory}
-                      monthlyBaseIncome={monthlyBaseIncome}
-                      isPrivate={isPrivate}
-                    />
-                  </Suspense>
-                )}
 
                 {/* ═══════ LỊCH CHI TIÊU TRỰC QUAN (CALENDAR HEATMAP VIEW) ═══════ */}
                 <Suspense fallback={<TableSkeletonLoader label="Đang nạp lịch chi tiêu trực quan..." />}>

@@ -6,6 +6,7 @@ import { isBudgetTransferRecord } from '../../src/utils/cycleUtils';
 import { aggregateContiguousMonthRange, calculateCumulativeBudgetRemain, computeMultiMonthRollover, type RolloverMode } from '../../src/utils/budgetUtils';
 import type { TransactionRecord } from '../../src/types/finance';
 import { getCashflowSegments, roundAllocationPercentages } from '../../src/components/CashflowSegmentedBar';
+import { sortBudgetCategories } from '../../src/components/CategoryBudgetTable';
 import { syncAmountFromPaymentSource, type SyncedAmountSource } from '../../src/utils/amountSyncUtils';
 
 
@@ -73,6 +74,16 @@ test('reconcile reuses budget Total Remain and excludes pre-budget history', () 
   const november = calculateCumulativeBudgetRemain(rollover, '2026-11');
   assert.equal(november.totalRemaining, 17207000);
   assert.equal(calculateCumulativeBudgetRemain(rollover, 'ALL').totalRemaining, 26124000);
+});
+
+test('budget categories sort in Vietnamese alphabetical order', () => {
+  const sorted = sortBudgetCategories([
+    { category: 'Điện thoại/Xăng xe' },
+    { category: 'Du lịch' },
+    { category: 'Ăn uống' },
+    { category: 'Thú cưng' },
+  ]).map((item) => item.category);
+  assert.deepEqual(sorted, ['Ăn uống', 'Du lịch', 'Điện thoại/Xăng xe', 'Thú cưng']);
 });
 
 test('cashflow percentage labels use largest remainder and always sum to 100', () => {
