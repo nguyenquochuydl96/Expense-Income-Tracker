@@ -3012,11 +3012,6 @@ export default function App() {
                 <div key="sync" className="animate-in fade-in duration-200">
                   <Suspense fallback={<SheetSyncSkeletonLoader label="Đang nạp bảng đồng bộ Google Sheet..." />}>
                     <SheetSyncPanel
-                      user={user}
-                      accessToken={accessToken}
-                      isLoggingIn={isLoggingIn}
-                      onGoogleLogin={handleGoogleLogin}
-                      onGoogleLogout={handleGoogleLogout}
                       spreadsheetInput={spreadsheetInput}
                       onChangeSpreadsheetInput={setSpreadsheetInput}
                       sheetMeta={sheetMeta}
@@ -3029,8 +3024,6 @@ export default function App() {
                       onExportCsv={handleExportCsv}
                       totalExpensesCount={totalExpensesCount}
                       totalIncomeCount={totalIncomeCount}
-                      onSelectIncomeTab={handleSelectIncomeTab}
-                      onSelectExpensesTab={handleSelectExpensesTab}
                       onOpenInstallGuide={() => setIsInstallModalOpen(true)}
                     />
                   </Suspense>

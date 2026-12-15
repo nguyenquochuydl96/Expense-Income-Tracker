@@ -1,5 +1,5 @@
 // Heo & Mèo Service Worker for PWA
-const CACHE_NAME = 'heomeo-pwa-v20';
+const CACHE_NAME = 'heomeo-pwa-v21';
 
 const STATIC_ASSETS = [
   './',

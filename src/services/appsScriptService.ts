@@ -5,7 +5,6 @@ import { SpreadsheetMetadata } from './googleSheetsService';
 
 export const STORAGE_KEY_WEB_APP_URL = 'heomeo_apps_script_url_v1';
 export const STORAGE_KEY_WEB_APP_KEY = 'heomeo_apps_script_key_v1';
-export const STORAGE_KEY_CONNECTION_MODE = 'heomeo_connection_mode_v1'; // 'webapp' | 'oauth'
 
 // Never hardcode a personal Web App deployment URL in public source code.
 // Users configure their own deployed Apps Script Web App URL once in SheetSyncPanel.
@@ -88,24 +87,6 @@ export function saveStoredWebAppKey(key: string) {
     } else {
       localStorage.removeItem(STORAGE_KEY_WEB_APP_KEY);
     }
-  } catch {
-    // ignore
-  }
-}
-
-export function getConnectionMode(): 'webapp' | 'oauth' {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_CONNECTION_MODE);
-    if (saved === 'oauth' || saved === 'webapp') return saved;
-  } catch {
-    // ignore
-  }
-  return 'webapp';
-}
-
-export function setConnectionMode(mode: 'webapp' | 'oauth') {
-  try {
-    localStorage.setItem(STORAGE_KEY_CONNECTION_MODE, mode);
   } catch {
     // ignore
   }

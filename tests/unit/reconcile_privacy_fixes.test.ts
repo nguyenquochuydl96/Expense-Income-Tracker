@@ -121,10 +121,10 @@ test('Privacy Mode: removed runway is not rendered and Monthly Report keeps shar
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v20 after dashboard simplification', () => {
+test('PWA: cache namespace advances to v21 after Web App sync simplification', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v20'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v21'/);
 });
