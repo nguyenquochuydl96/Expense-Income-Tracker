@@ -39,6 +39,19 @@ export function isValidPinFormat(pin: string): boolean {
 }
 
 /**
+ * Silent unlock only checks plausible PIN prefixes. It never records a failed
+ * attempt: the user may still be typing a 5–6 digit PIN after the fourth key.
+ */
+export function shouldSilentlyVerifyPin(
+  mode: LockScreenMode,
+  pin: string,
+  lockoutRemaining: number,
+  isSuccess: boolean
+): boolean {
+  return mode === 'unlock' && !isSuccess && lockoutRemaining <= 0 && pin.trim().length >= MIN_PIN_LENGTH;
+}
+
+/**
  * Migrate any legacy plaintext PIN in localStorage to SHA-256 hash and ALWAYS delete the plaintext key.
  */
 export async function migrateAndPurgeLegacyPlaintextPin(): Promise<void> {
@@ -188,6 +201,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0);
 
   const timersRef = useRef<number[]>([]);
+  const autoVerifyRequestRef = useRef(0);
+  const unlockedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -269,6 +284,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
   }, []);
 
   const completeUnlock = useCallback(() => {
+    if (unlockedRef.current) return;
+    unlockedRef.current = true;
     setIsSuccess(true);
     setErrorMsg(null);
     try {
@@ -324,6 +341,21 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
     [lockoutRemaining, completeUnlock]
   );
 
+  // Silent checks run while typing in unlock mode. A mismatch is intentionally
+  // ignored; only an explicit submit may increment failed-attempt/lockout state.
+  useEffect(() => {
+    if (!shouldSilentlyVerifyPin(mode, pin, lockoutRemaining, isSuccess) || unlockedRef.current) return;
+    const requestId = ++autoVerifyRequestRef.current;
+    let cancelled = false;
+    verifyPin(pin).then((isValid) => {
+      if (cancelled || requestId !== autoVerifyRequestRef.current || unlockedRef.current) return;
+      if (isValid) completeUnlock();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, pin, lockoutRemaining, isSuccess, completeUnlock]);
+
   const handleSetupContinue = useCallback(
     async (enteredPin: string) => {
       if (!isValidPinFormat(enteredPin)) {
@@ -360,12 +392,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
       const nextPin = pin + digit;
       setPin(nextPin);
 
-      if (mode === 'unlock') {
-        const configuredLen = getConfiguredPinLength();
-        if (nextPin.length === configuredLen) {
-          handleVerifyPin(nextPin);
-        }
-      } else if (mode === 'setup_confirm' && nextPin.length === firstSetupPin.length) {
+      if (mode === 'setup_confirm' && nextPin.length === firstSetupPin.length) {
         handleSetupContinue(nextPin);
       }
     },
@@ -413,10 +440,22 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
         }
       }
     };
+    const handlePaste = (e: ClipboardEvent) => {
+      if (isSuccess || (mode === 'unlock' && lockoutRemaining > 0)) return;
+      const pastedPin = e.clipboardData?.getData('text').replace(/\D/g, '').slice(0, DEFAULT_PIN_LENGTH) ?? '';
+      if (!pastedPin) return;
+      e.preventDefault();
+      setErrorMsg(null);
+      setPin(pastedPin);
+    };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, lockoutRemaining, pin, handlePressDigit, handleDeleteDigit, handleClearAll, handleSubmitCurrentPin]);
+    window.addEventListener('paste', handlePaste);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('paste', handlePaste);
+    };
+  }, [mode, lockoutRemaining, pin, isSuccess, handlePressDigit, handleDeleteDigit, handleClearAll, handleSubmitCurrentPin]);
 
   const isLockedOut = mode === 'unlock' && lockoutRemaining > 0;
   const dotCount = mode === 'setup_confirm'

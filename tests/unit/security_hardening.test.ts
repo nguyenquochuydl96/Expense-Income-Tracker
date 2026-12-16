@@ -15,6 +15,7 @@ import {
   migrateAndPurgeLegacyPlaintextPin,
   STORAGE_KEY_APP_UNLOCKED,
   STORAGE_KEY_CUSTOM_PIN_HASH,
+  shouldSilentlyVerifyPin,
 } from '../../src/components/AppLockScreen';
 import {
   DEFAULT_WEB_APP_URL,
@@ -100,6 +101,27 @@ describe('Security Hardening (Cụm 3): PIN / API_SECRET_KEY separation, RAM-onl
     // Plaintext PIN key must NEVER exist in localStorage
     assert.equal(mem.store.has('heomeo_custom_pin_v1'), false);
     assert.equal(mem.store.get(STORAGE_KEY_CUSTOM_PIN_HASH), await hashPin('135790'));
+  });
+
+  it('silently verifies valid 4- or 6-digit unlock input without counting partial mismatches', async () => {
+    await savePinHash('2580');
+    assert.equal(shouldSilentlyVerifyPin('unlock', '2580', 0, false), true);
+    assert.equal(await verifyPin('2580'), true);
+
+    await savePinHash('135790');
+    assert.equal(shouldSilentlyVerifyPin('unlock', '1357', 0, false), true);
+    assert.equal(await verifyPin('1357'), false);
+    assert.equal(mem.store.has('heomeo_lock_failed_attempts_v1'), false);
+    assert.equal(mem.store.has('heomeo_lock_until_v1'), false);
+    assert.equal(shouldSilentlyVerifyPin('unlock', '135790', 0, false), true);
+    assert.equal(await verifyPin('135790'), true);
+  });
+
+  it('does not silently submit setup, cooldown, or completed unlock states', () => {
+    assert.equal(shouldSilentlyVerifyPin('setup_enter', '2580', 0, false), false);
+    assert.equal(shouldSilentlyVerifyPin('setup_confirm', '2580', 0, false), false);
+    assert.equal(shouldSilentlyVerifyPin('unlock', '2580', 1, false), false);
+    assert.equal(shouldSilentlyVerifyPin('unlock', '2580', 0, true), false);
   });
 
   it('migrates and scrubs legacy plaintext PIN key from localStorage', async () => {
