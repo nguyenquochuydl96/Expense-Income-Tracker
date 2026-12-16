@@ -81,11 +81,11 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
 
         {/* Brand Icon */}
         <div className="flex flex-col items-center text-center mb-4">
-          <div className="flex items-center -space-x-3 p-1.5 rounded-2xl bg-indigo-950 shadow-md mb-3 border border-indigo-900">
-            <div className="w-12 h-12 rounded-full bg-rose-100 ring-2 ring-white/90 flex items-center justify-center shadow-xs z-10">
+          <div className="flex items-center -space-x-3 p-1.5 rounded-2xl bg-indigo-950 dark:bg-[#1a2229] shadow-md mb-3 border border-indigo-900 dark:border-slate-700/80">
+            <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-[#311d26] border border-transparent dark:border-rose-400/50 ring-2 ring-white/90 dark:ring-[#1a2229] flex items-center justify-center shadow-xs z-10">
               <PigIcon className="w-7 h-7" />
             </div>
-            <div className="w-12 h-12 rounded-full bg-[#FAF4EE] ring-2 ring-white/90 flex items-center justify-center shadow-xs z-0">
+            <div className="w-12 h-12 rounded-full bg-[#FAF4EE] dark:bg-[#2d2418] border border-transparent dark:border-amber-400/50 ring-2 ring-white/90 dark:ring-[#1a2229] flex items-center justify-center shadow-xs z-0">
               <SiameseCatIcon className="w-7 h-7" />
             </div>
           </div>

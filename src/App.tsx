@@ -2455,7 +2455,7 @@ export default function App() {
               <div
                 role="button"
                 tabIndex={0}
-                className="flex items-center -space-x-2.5 p-1 rounded-2xl bg-white/40 dark:bg-white/10 backdrop-blur-md border border-white/40 dark:border-white/15 shadow-xs hover:scale-105 active:scale-95 transition-transform cursor-pointer shrink-0 magnetic focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                className="flex items-center -space-x-2.5 p-1 rounded-2xl bg-white/40 dark:bg-[#1a2229] border border-white/40 dark:border-slate-700/80 shadow-xs hover:scale-105 active:scale-95 transition-transform cursor-pointer shrink-0 magnetic focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                 onClick={() => setActiveTab('dashboard')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -2467,13 +2467,13 @@ export default function App() {
                 aria-label="Trang chủ Dashboard"
               >
                 <div
-                  className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-rose-100 dark:bg-rose-950/70 ring-2 ring-white dark:ring-slate-800 flex items-center justify-center shadow-xs z-10"
+                  className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-rose-100 dark:bg-[#311d26] border border-transparent dark:border-rose-400/50 ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs z-10"
                   title="Heo 🐷"
                 >
                   <PigIcon className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
                 </div>
                 <div
-                  className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-[#FAF4EE] dark:bg-amber-950/80 ring-2 ring-white dark:ring-amber-300/70 flex items-center justify-center shadow-xs z-0"
+                  className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-[#FAF4EE] dark:bg-[#2d2418] border border-transparent dark:border-amber-400/50 ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs z-0"
                   title="Mèo Xiêm 🐱"
                 >
                   <SiameseCatIcon className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
