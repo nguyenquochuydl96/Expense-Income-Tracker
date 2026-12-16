@@ -7,6 +7,7 @@ import { aggregateContiguousMonthRange, calculateCumulativeBudgetRemain, compute
 import type { TransactionRecord } from '../../src/types/finance';
 import { getCashflowSegments, roundAllocationPercentages } from '../../src/components/CashflowSegmentedBar';
 import { sortBudgetCategories } from '../../src/components/CategoryBudgetTable';
+import { getDailyAllowance, sortDailyAllowanceCategories } from '../../src/components/CategoryDailyAllowanceStrip';
 import { syncAmountFromPaymentSource, type SyncedAmountSource } from '../../src/utils/amountSyncUtils';
 
 
@@ -84,6 +85,18 @@ test('budget categories sort in Vietnamese alphabetical order', () => {
     { category: 'Thú cưng' },
   ]).map((item) => item.category);
   assert.deepEqual(sorted, ['Ăn uống', 'Du lịch', 'Điện thoại/Xăng xe', 'Thú cưng']);
+});
+
+test('daily allowance is independent per category and never negative', () => {
+  assert.equal(getDailyAllowance(6918000, 30), 230600);
+  assert.equal(getDailyAllowance(-1, 30), 0);
+  assert.equal(getDailyAllowance(0, 30), 0);
+  const tracked = sortDailyAllowanceCategories([
+    { category: 'Hóa/Mỹ phẩm', remaining: 10 },
+    { category: 'Giải trí Mèo', remaining: 10 },
+    { category: 'Ăn uống', remaining: 10 },
+  ]).map((item) => item.category);
+  assert.deepEqual(tracked, ['Ăn uống', 'Giải trí Mèo', 'Hóa/Mỹ phẩm']);
 });
 
 test('cashflow percentage labels use largest remainder and always sum to 100', () => {

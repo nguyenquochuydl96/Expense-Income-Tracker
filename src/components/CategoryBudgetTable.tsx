@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { TransactionRecord, EXPENSE_CATEGORIES, BudgetTransferRecord } from '../types/finance';
 import { formatCurrency } from '../utils/csvParser';
 import { CategoryBadge } from '../utils/categoryIcons';
+import { CategoryDailyAllowanceStrip } from './CategoryDailyAllowanceStrip';
 import { usePrivacyMode } from '../utils/privacyService';
 import {
   computeMultiMonthRollover,
@@ -642,6 +643,13 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
           </button>
         </div>
       )}
+
+      <CategoryDailyAllowanceStrip
+        selectedMonth={selectedMonth}
+        categories={currentViewStats.items.map((item) => ({ category: item.category, remaining: item.remaining }))}
+        isPrivate={_effectiveIsPrivate}
+        onSelectCategory={onSelectCategory}
+      />
 
       {/* CATEGORY BUDGET DETAIL */}
           {/* ═══════ MOBILE CATEGORY BUDGET CARDS (< 768px) ═══════ */}
