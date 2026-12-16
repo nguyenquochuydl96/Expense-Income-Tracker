@@ -87,7 +87,7 @@ const SAVED_WALLETS_KEY = 'heomeo_wallets_v3';
 const SAVED_WALLETS_LOCAL_EDITED_KEY = 'heomeo_wallets_local_edited_v1';
 const SAVED_CHECK_TIEN_SHEET_SIG_KEY = 'heomeo_check_tien_sheet_sig_v1';
 const SAVED_BE_SUBSIDY_KEY = 'heomeo_be_subsidy_quota_v1';
-const SAVED_RECONCILE_UI_STATE_KEY = 'heomeo_reconcile_ui_state_v1';
+const SAVED_RECONCILE_UI_STATE_KEY = 'heomeo_reconcile_ui_state_v1'; // persists active sub-tab only
 const DEFAULT_BE_SUBSIDY = 2500000;
 
 function extractWalletsFromCheckTienData(data?: CheckTienSheetData | null): {
@@ -430,69 +430,29 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return heoTotal + meoTotal;
   }, [heoTotal, meoTotal]);
 
-  // ═══════ CHU KỲ CHECK TIỀN (THEO CHU KỲ SAO KÊ 20-19) ═══════
-  const activeMonthFallback = useMemo(() => {
+  // ═══════ ĐỐI SOÁT REALTIME: THÁNG MỚI NHẤT + CREDIT 20–19 HIỆN HÀNH ═══════
+  const realtimeMonth = useMemo(() => {
     const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
-  const activeReconcileMonth = selectedMonth !== 'ALL' ? selectedMonth : activeMonthFallback;
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const latestDataMonth = budgetRollover.allChronologicalMonths.at(-1);
+    return latestDataMonth && latestDataMonth > currentMonth ? latestDataMonth : currentMonth;
+  }, [budgetRollover]);
 
-  const defaultCycle = useMemo(() => {
-    return getBillingCycleRange(activeReconcileMonth, 20, 19);
-  }, [activeReconcileMonth]);
-
-  const [cyclePreset, setCyclePreset] = useState<'standard_20_19' | 'becorp_26_25' | 'custom'>(() =>
-    savedUiState?.cyclePreset && ['standard_20_19', 'becorp_26_25', 'custom'].includes(savedUiState.cyclePreset)
-      ? savedUiState.cyclePreset
-      : 'standard_20_19'
-  );
-  const [cycleStart, setCycleStart] = useState<string>(() =>
-    savedUiState?.cyclePreset === 'custom' && savedUiState?.cycleStart
-      ? savedUiState.cycleStart
-      : defaultCycle.startDate
-  );
-  const [cycleEnd, setCycleEnd] = useState<string>(() =>
-    savedUiState?.cyclePreset === 'custom' && savedUiState?.cycleEnd
-      ? savedUiState.cycleEnd
-      : defaultCycle.endDate
-  );
-
-  // Sync cycle start/end when selectedMonth or preset changes (preserve custom range)
-  useEffect(() => {
-    if (cyclePreset === 'standard_20_19') {
-      const c = getBillingCycleRange(activeReconcileMonth, 20, 19);
-      setCycleStart(c.startDate);
-      setCycleEnd(c.endDate);
-    } else if (cyclePreset === 'becorp_26_25') {
-      const c = getBillingCycleRange(activeReconcileMonth, 26, 25);
-      setCycleStart(c.startDate);
-      setCycleEnd(c.endDate);
-    }
-  }, [activeReconcileMonth, cyclePreset]);
-
-  // Persist sub-tab & cycle selection across tab switches
+  // Persist only the active tab; obsolete custom/preset cycle filters are discarded.
   useEffect(() => {
     try {
-      localStorage.setItem(
-        SAVED_RECONCILE_UI_STATE_KEY,
-        JSON.stringify({
-          activeSubTab,
-          cyclePreset,
-          cycleStart,
-          cycleEnd,
-        })
-      );
+      localStorage.setItem(SAVED_RECONCILE_UI_STATE_KEY, JSON.stringify({ activeSubTab }));
     } catch {
       // ignore
     }
-  }, [activeSubTab, cyclePreset, cycleStart, cycleEnd]);
+  }, [activeSubTab]);
 
-  // ═══════ TOTAL REMAIN NGÂN SÁCH + CREDIT KỲ SAO KÊ ═══════
-  // Reuse the exact rollover chain rendered in CategoryBudgetTable.
-  const cumulativeThroughMonth = selectedMonth === 'ALL' ? 'ALL' : selectedMonth;
+  // Reuse the exact rollover chain rendered in CategoryBudgetTable and always
+  // add Credit from the fixed statement cycle 20th–19th for realtime checking.
+  const cumulativeThroughMonth = realtimeMonth;
   const activeCreditReconcileCycle = useMemo(
-    () => getBillingCycleRange(activeReconcileMonth, 20, 19),
-    [activeReconcileMonth]
+    () => getBillingCycleRange(realtimeMonth, 20, 19),
+    [realtimeMonth]
   );
   const cumulativeReconcileStats = useMemo(() => {
     const budgetRemain = calculateCumulativeBudgetRemain(budgetRollover, cumulativeThroughMonth);
@@ -535,17 +495,17 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // BE Corp cycle range (26th last month to 25th this month)
   const beCycle = useMemo(() => {
-    return getBillingCycleRange(activeReconcileMonth, 26, 25);
-  }, [activeReconcileMonth]);
+    return getBillingCycleRange(realtimeMonth, 26, 25);
+  }, [realtimeMonth]);
 
   const [beStartDate, setBeStartDate] = useState<string>(beCycle.startDate);
   const [beEndDate, setBeEndDate] = useState<string>(beCycle.endDate);
 
   useEffect(() => {
-    const c = getBillingCycleRange(activeReconcileMonth, 26, 25);
+    const c = getBillingCycleRange(realtimeMonth, 26, 25);
     setBeStartDate(c.startDate);
     setBeEndDate(c.endDate);
-  }, [activeReconcileMonth]);
+  }, [realtimeMonth]);
 
   // BE Corp Cycle Analysis - SORTED NEWEST TO OLDEST
   const beCorpCycleStats = useMemo(() => {
@@ -571,17 +531,17 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // Credit statement cycle range (20th last month to 19th this month)
   const creditCycle = useMemo(() => {
-    return getBillingCycleRange(activeReconcileMonth, 20, 19);
-  }, [activeReconcileMonth]);
+    return getBillingCycleRange(realtimeMonth, 20, 19);
+  }, [realtimeMonth]);
 
   const [creditStartDate, setCreditStartDate] = useState<string>(creditCycle.startDate);
   const [creditEndDate, setCreditEndDate] = useState<string>(creditCycle.endDate);
 
   useEffect(() => {
-    const c = getBillingCycleRange(activeReconcileMonth, 20, 19);
+    const c = getBillingCycleRange(realtimeMonth, 20, 19);
     setCreditStartDate(c.startDate);
     setCreditEndDate(c.endDate);
-  }, [activeReconcileMonth]);
+  }, [realtimeMonth]);
 
   // Credit Cycle Analysis - SORTED NEWEST TO OLDEST
   const creditCycleStats = useMemo(() => {
@@ -596,7 +556,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
 
   // Opens an editable adjustment draft dated within the selected reconciliation cycle.
   const handleRecordDiscrepancy = () => {
-    const draft = createReconcileDiscrepancyDraft(cumulativeReconcileStats.discrepancy, cycleEnd);
+    const draft = createReconcileDiscrepancyDraft(cumulativeReconcileStats.discrepancy, activeCreditReconcileCycle.endDate);
     if (!draft) return;
     onOpenAddWithPreset({ sheetType: 'Expenses', ...draft });
   };
@@ -714,73 +674,6 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                 Lũy kế ngân sách còn lại + Credit chưa thanh toán
               </p>
             </div>
-
-            {/* Cycle Preset Selector */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg border border-slate-200/80 dark:border-slate-700 overflow-x-auto max-w-full">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCyclePreset('standard_20_19');
-                    const c = getBillingCycleRange(activeReconcileMonth, 20, 19);
-                    setCycleStart(c.startDate);
-                    setCycleEnd(c.endDate);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-                    cyclePreset === 'standard_20_19'
-                      ? 'bg-white dark:bg-slate-700 text-teal-900 dark:text-teal-200 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Chu kỳ 20–19 ({defaultCycle.displayLabel})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCyclePreset('becorp_26_25');
-                    const c = getBillingCycleRange(activeReconcileMonth, 26, 25);
-                    setCycleStart(c.startDate);
-                    setCycleEnd(c.endDate);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-                    cyclePreset === 'becorp_26_25'
-                      ? 'bg-white dark:bg-slate-700 text-teal-900 dark:text-teal-200 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Chu kỳ 26–25
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCyclePreset('custom')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                    cyclePreset === 'custom'
-                      ? 'bg-white dark:bg-slate-700 text-teal-900 dark:text-teal-200 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Tùy chỉnh ngày
-                </button>
-              </div>
-
-              {cyclePreset === 'custom' && (
-                <div className="flex items-center gap-1.5 text-xs font-mono-tabular">
-                  <input
-                    type="date"
-                    value={cycleStart}
-                    onChange={(e) => setCycleStart(e.target.value)}
-                    className="px-2 py-1 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
-                  />
-                  <span>→</span>
-                  <input
-                    type="date"
-                    value={cycleEnd}
-                    onChange={(e) => setCycleEnd(e.target.value)}
-                    className="px-2 py-1 border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
-                  />
-                </div>
-              )}
-            </div>
           </div>
 
           {/* Sticky Compact Discrepancy Bar on Mobile (< lg) */}
@@ -830,7 +723,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                     01. Sổ Sách Lý Thuyết (Lũy Kế + Credit)
                   </h3>
                   <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800 font-mono-tabular">
-                    {cycleStart.slice(5).replace('-', '/')} – {cycleEnd.slice(5).replace('-', '/')}
+                    {activeCreditReconcileCycle.displayLabel}
                   </span>
                 </div>
 
@@ -841,7 +734,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                         <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         <span>Lũy kế ngân sách còn lại (đến {cumulativeReconcileStats.throughMonth === 'ALL' ? 'nay' : `T${cumulativeReconcileStats.throughMonth.slice(5)}/${cumulativeReconcileStats.throughMonth.slice(0, 4)}`})</span>
                       </div>
-                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 font-medium break-words leading-relaxed">
                         {cumulativeReconcileStats.previousMonth
                           ? `Kỳ trước ${renderMoney(cumulativeReconcileStats.previousRemaining, true)} · `
                           : ''}
@@ -1225,7 +1118,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <button
                 type="button"
                 onClick={() => {
-                  const c = getBillingCycleRange(activeReconcileMonth, 26, 25);
+                  const c = getBillingCycleRange(realtimeMonth, 26, 25);
                   setBeStartDate(c.startDate);
                   setBeEndDate(c.endDate);
                 }}
@@ -1449,7 +1342,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <button
                 type="button"
                 onClick={() => {
-                  const c = getBillingCycleRange(activeReconcileMonth, 20, 19);
+                  const c = getBillingCycleRange(realtimeMonth, 20, 19);
                   setCreditStartDate(c.startDate);
                   setCreditEndDate(c.endDate);
                 }}

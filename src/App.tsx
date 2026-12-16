@@ -2884,7 +2884,6 @@ export default function App() {
                         creditCount={0}
                         beRangeLabel={kpiStats.beRange.displayLabel}
                         creditRangeLabel={kpiStats.creditRange.displayLabel}
-                        dailySafeSpend={0}
                         onReconcileClick={() => setActiveTab('reconcile')}
                         className="h-full"
                       />
@@ -2919,7 +2918,6 @@ export default function App() {
                         creditCount={kpiStats.creditCount}
                         beRangeLabel={kpiStats.beRange.displayLabel}
                         creditRangeLabel={kpiStats.creditRange.displayLabel}
-                        dailySafeSpend={Math.max(0, Math.round(kpiStats.netBalance / 30))}
                         onReconcileClick={() => setActiveTab('reconcile')}
                         className="h-full"
                       />

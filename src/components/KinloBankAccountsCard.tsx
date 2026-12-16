@@ -11,8 +11,6 @@ export interface KinloBankAccountsCardProps {
   creditCount: number;
   beRangeLabel: string;
   creditRangeLabel: string;
-  /** Retained for callers; daily guidance belongs to DailyLivingRunwayWidget. */
-  dailySafeSpend?: number;
   onReconcileClick?: () => void;
   className?: string;
 }
