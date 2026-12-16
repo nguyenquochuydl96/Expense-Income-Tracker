@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { X, Smartphone, Download, Share, PlusSquare, CheckCircle2, Sparkles } from 'lucide-react';
-import { PigIcon, SiameseCatIcon } from '../utils/categoryIcons';
+import { BrandAvatarLogo } from './BrandAvatarLogo';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface PwaInstallModalProps {
@@ -81,13 +81,8 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
 
         {/* Brand Icon */}
         <div className="flex flex-col items-center text-center mb-4">
-          <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-indigo-950 dark:bg-[#1a2229] shadow-md mb-3 border border-indigo-900 dark:border-slate-700/80">
-            <div className="brand-avatar-heo w-12 h-12 rounded-full border ring-2 ring-white/90 dark:ring-[#1a2229] flex items-center justify-center shadow-xs">
-              <PigIcon className="w-7 h-7" />
-            </div>
-            <div className="brand-avatar-meo w-12 h-12 rounded-full border ring-2 ring-white/90 dark:ring-[#1a2229] flex items-center justify-center shadow-xs">
-              <SiameseCatIcon className="w-7 h-7" />
-            </div>
+          <div className="p-1.5 rounded-2xl bg-indigo-950 dark:bg-[#1a2229] shadow-md mb-3 border border-indigo-900 dark:border-slate-700/80">
+            <BrandAvatarLogo size="lg" ringClassName="ring-white/90 dark:ring-[#1a2229]" />
           </div>
           <h3 id="pwa-install-title" className="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
             Cài đặt Heo &amp; Mèo vào điện thoại

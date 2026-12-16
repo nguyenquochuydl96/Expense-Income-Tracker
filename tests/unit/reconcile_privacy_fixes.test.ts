@@ -121,10 +121,10 @@ test('Privacy Mode: removed runway is not rendered and Monthly Report keeps shar
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v25 after separated opaque logo fix', () => {
+test('PWA: cache namespace advances to v26 after shared overlapping logo fix', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v25'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v26'/);
 });

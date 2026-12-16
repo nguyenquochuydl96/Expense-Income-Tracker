@@ -16,7 +16,7 @@ import {
   formatNumberForSheet as formatNumberForSheetRaw,
 } from '../utils/csvParser';
 import { getBillingCycleRange, isBudgetTransferRecord } from '../utils/cycleUtils';
-import { PigIcon, SiameseCatIcon } from '../utils/categoryIcons';
+import { BrandAvatarLogo } from './BrandAvatarLogo';
 import { formatMaskedCurrency, usePrivacyMode } from '../utils/privacyService';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -840,13 +840,8 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
                   {/* Top Emblem & Title */}
                   <div className="space-y-4">
                     <div className="flex items-center gap-3">
-                      <div className="relative flex items-center gap-1 p-1.5 rounded-2xl bg-amber-400/10 dark:bg-[#1a2229] border border-amber-400/30 dark:border-slate-700/80 shadow-inner">
-                        <div className="brand-avatar-heo w-10 h-10 rounded-full border ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs">
-                          <PigIcon className="w-6 h-6" />
-                        </div>
-                        <div className="brand-avatar-meo w-10 h-10 rounded-full border ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs">
-                          <SiameseCatIcon className="w-6 h-6" />
-                        </div>
+                      <div className="relative p-1.5 rounded-2xl bg-amber-400/10 dark:bg-[#1a2229] border border-amber-400/30 dark:border-slate-700/80 shadow-inner">
+                        <BrandAvatarLogo size="md" />
                       </div>
                       <div>
                         <div className="text-[10px] uppercase font-bold tracking-widest text-amber-400/90 font-mono">

@@ -16,7 +16,7 @@ import {
   ReceiptText,
   Scale,
 } from 'lucide-react';
-import { PigIcon, SiameseCatIcon } from './utils/categoryIcons';
+import { BrandAvatarLogo } from './components/BrandAvatarLogo';
 import { AppLockScreen, isDeviceUnlocked, lockDevice } from './components/AppLockScreen';
 import { usePrivacyMode } from './utils/privacyService';
 import { useThemeMode } from './utils/themeService';
@@ -2455,7 +2455,7 @@ export default function App() {
               <div
                 role="button"
                 tabIndex={0}
-                className="flex items-center gap-1 p-1 rounded-2xl bg-white/40 dark:bg-[#1a2229] border border-white/40 dark:border-slate-700/80 shadow-xs hover:scale-105 active:scale-95 transition-transform cursor-pointer shrink-0 magnetic focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                className="p-1 rounded-2xl bg-white/40 dark:bg-[#1a2229] border border-white/40 dark:border-slate-700/80 shadow-xs hover:scale-105 active:scale-95 transition-transform cursor-pointer shrink-0 magnetic focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                 onClick={() => setActiveTab('dashboard')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -2466,18 +2466,7 @@ export default function App() {
                 title="Heo & Mèo Finance"
                 aria-label="Trang chủ Dashboard"
               >
-                <div
-                  className="brand-avatar-heo w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs"
-                  title="Heo 🐷"
-                >
-                  <PigIcon className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
-                </div>
-                <div
-                  className="brand-avatar-meo w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full border ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs"
-                  title="Mèo Xiêm 🐱"
-                >
-                  <SiameseCatIcon className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
-                </div>
+                <BrandAvatarLogo size="sm" />
               </div>
 
               <div>

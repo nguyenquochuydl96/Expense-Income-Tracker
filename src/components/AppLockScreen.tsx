@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Lock, Delete, ShieldCheck, AlertCircle, CheckCircle2, ArrowRight, KeyRound, ArrowLeft } from 'lucide-react';
-import { PigIcon, SiameseCatIcon } from '../utils/categoryIcons';
+import { BrandAvatarLogo } from './BrandAvatarLogo';
 import { clearStoredAccessToken } from '../services/authStorage';
 
 export const STORAGE_KEY_APP_UNLOCKED = 'heomeo_app_unlocked_v1';
@@ -433,19 +433,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
       <div className="relative w-full max-w-sm flex flex-col items-center text-center">
         {/* App Logo & Lock Icon */}
         <div className="relative mb-4">
-          <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#1a2229] border border-slate-700/80 shadow-xl shadow-indigo-500/25">
-            <div
-              className="brand-avatar-heo w-12 h-12 rounded-full border ring-2 ring-white/80 dark:ring-[#1a2229] flex items-center justify-center shadow-md"
-              title="Heo 🐷"
-            >
-              <PigIcon className="w-7 h-7" />
-            </div>
-            <div
-              className="brand-avatar-meo w-12 h-12 rounded-full border ring-2 ring-white/80 dark:ring-[#1a2229] flex items-center justify-center shadow-md"
-              title="Mèo Xiêm 🐱"
-            >
-              <SiameseCatIcon className="w-7 h-7" />
-            </div>
+          <div className="p-1.5 rounded-2xl bg-[#1a2229] border border-slate-700/80 shadow-xl shadow-indigo-500/25">
+            <BrandAvatarLogo size="lg" ringClassName="ring-white/80 dark:ring-[#1a2229]" />
           </div>
           <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-teal-500 border-2 border-slate-950 flex items-center justify-center shadow-md z-20">
             {isSuccess ? (
