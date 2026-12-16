@@ -840,11 +840,11 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
                   {/* Top Emblem & Title */}
                   <div className="space-y-4">
                     <div className="flex items-center gap-3">
-                      <div className="relative flex items-center -space-x-2.5 p-1.5 rounded-2xl bg-amber-400/10 dark:bg-[#1a2229] border border-amber-400/30 dark:border-slate-700/80 shadow-inner">
-                        <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-[#311d26] border border-transparent dark:border-rose-400/50 ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs z-10">
+                      <div className="relative flex items-center gap-1 p-1.5 rounded-2xl bg-amber-400/10 dark:bg-[#1a2229] border border-amber-400/30 dark:border-slate-700/80 shadow-inner">
+                        <div className="brand-avatar-heo w-10 h-10 rounded-full border ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs">
                           <PigIcon className="w-6 h-6" />
                         </div>
-                        <div className="w-10 h-10 rounded-full bg-[#FAF4EE] dark:bg-[#2d2418] border border-transparent dark:border-amber-400/50 ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs z-0">
+                        <div className="brand-avatar-meo w-10 h-10 rounded-full border ring-2 ring-white dark:ring-[#1a2229] flex items-center justify-center shadow-xs">
                           <SiameseCatIcon className="w-6 h-6" />
                         </div>
                       </div>

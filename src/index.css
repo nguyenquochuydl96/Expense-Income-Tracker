@@ -534,6 +534,24 @@ html.dark .bg-amber-100 {
   background-color: rgba(217, 119, 6, 0.22) !important;
   color: #FCD34D !important;
 }
+
+/* Brand avatars must stay opaque: they sit together in a compact logo pill. */
+.brand-avatar-heo {
+  background-color: #fff1f2 !important;
+  border-color: #fda4af !important;
+}
+.brand-avatar-meo {
+  background-color: #fffbeb !important;
+  border-color: #fcd34d !important;
+}
+html.dark .brand-avatar-heo {
+  background-color: #2e1b24 !important;
+  border-color: #9f4a62 !important;
+}
+html.dark .brand-avatar-meo {
+  background-color: #2b2216 !important;
+  border-color: #9c7730 !important;
+}
 html.dark .bg-teal-100 {
   background-color: rgba(13, 148, 136, 0.22) !important;
   color: #5EEAD4 !important;
