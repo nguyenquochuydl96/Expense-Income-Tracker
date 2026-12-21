@@ -121,10 +121,10 @@ test('Privacy Mode: removed runway is not rendered and Monthly Report keeps shar
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v30 after type-scoped ledger categories', () => {
+test('PWA: cache namespace advances to v31 after shared Excel-style month filter', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v30'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v31'/);
 });

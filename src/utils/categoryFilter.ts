@@ -1,32 +1,12 @@
-function searchable(text: string) {
-  return text.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
-}
+import { searchable } from './filterSelection';
+export {
+  filterDraft as categoryDraft, selectionState as categorySelection, toggleOptions as toggleCategories,
+} from './filterSelection';
 
 export function categoryResults(categories: readonly string[], query: string) {
   const term = searchable(query);
   return categories.filter(name => !term || searchable(name).includes(term))
     .sort((a, b) => a.localeCompare(b, 'vi', { sensitivity: 'base' }));
-}
-
-// The app uses [] for "all". Inside the picker an empty Set really means none.
-export function categoryDraft(categories: readonly string[], applied: readonly string[]) {
-  const all = !applied.length || applied.includes('ALL');
-  return new Set(categories.filter(name => all || applied.includes(name)));
-}
-
-export function categorySelection(draft: ReadonlySet<string>, visible: readonly string[]) {
-  const n = visible.filter(name => draft.has(name)).length;
-  return !n ? 'unchecked' : n === visible.length ? 'checked' : 'mixed';
-}
-
-export function toggleCategories(draft: ReadonlySet<string>, visible: readonly string[]) {
-  const next = new Set(draft);
-  const remove = categorySelection(draft, visible) === 'checked';
-  for (const name of visible) {
-    if (remove) next.delete(name);
-    else next.add(name);
-  }
-  return next;
 }
 
 export function appliedCategories(categories: readonly string[], draft: ReadonlySet<string>) {

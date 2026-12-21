@@ -20,7 +20,8 @@ import { BrandAvatarLogo } from './components/BrandAvatarLogo';
 import { AppLockScreen, isDeviceUnlocked, lockDevice } from './components/AppLockScreen';
 import { usePrivacyMode } from './utils/privacyService';
 import { useThemeMode } from './utils/themeService';
-import { MultiMonthPickerDropdown, formatSelectedMonthsDisplay } from './components/MultiMonthPickerDropdown';
+import { MultiMonthPickerDropdown } from './components/MultiMonthPickerDropdown';
+import { monthTriggerLabel } from './utils/monthFilter';
 import { MultiCategoryPickerDropdown } from './components/MultiCategoryPickerDropdown';
 import { countCategories } from './utils/categoryFilter';
 import { KinloCashflowCard } from './components/KinloCashflowCard';
@@ -840,8 +841,12 @@ export default function App() {
   }, [isAllMonthsSelected, selectedMonths, defaultLatestMonth]);
 
   const selectedMonthsLabel = useMemo(() => {
-    return formatSelectedMonthsDisplay(selectedMonths, availableMonths).title;
-  }, [selectedMonths, availableMonths]);
+    const label = monthTriggerLabel(selectedMonths, availableMonths);
+    // Keep the detailed period in summaries; only the picker trigger is abbreviated.
+    if (isAllMonthsSelected || selectedMonths.length < 2) return label;
+    const months = [...selectedMonths].sort().map(key => `T${Number(key.slice(5))}`);
+    return `${label}: ${months.join(', ')}`;
+  }, [selectedMonths, availableMonths, isAllMonthsSelected]);
 
   // Record counts per month for dropdown context
   const monthRecordCounts = useMemo(() => {
@@ -862,32 +867,6 @@ export default function App() {
   }, [allRecords, isAllMonthsSelected, selectedMonths]);
 
   const categoryRecordCounts = useMemo(() => countCategories(periodRecords), [periodRecords]);
-
-  const handleSelectMonth = useCallback((mKey: string) => {
-    userHasManuallySelectedMonthRef.current = true;
-    if (mKey === 'ALL') {
-      setSelectedMonths(availableMonths);
-    } else {
-      setSelectedMonths([mKey]);
-    }
-  }, [availableMonths]);
-
-  const handleToggleMonth = useCallback((mKey: string) => {
-    userHasManuallySelectedMonthRef.current = true;
-    setSelectedMonths((prev) => {
-      // From “Tất cả”, a tap selects just that month; another tap on the only
-      // selected month returns to the full-range state.
-      if (prev.length === 0 || prev.includes('ALL') || prev.length >= availableMonths.length) {
-        return [mKey];
-      }
-      if (prev.includes(mKey)) {
-        const next = prev.filter((m) => m !== mKey);
-        return next.length > 0 ? next : availableMonths;
-      }
-      const next = [...prev, mKey];
-      return next.length >= availableMonths.length ? availableMonths : next;
-    });
-  }, [availableMonths]);
 
   // Historical autocomplete suggestions
   const itemSuggestions = useMemo(() => {
@@ -2655,7 +2634,6 @@ export default function App() {
                 setSelectedMonths(nextMonths);
               }}
               monthRecordCounts={monthRecordCounts}
-              totalRecordCount={allRecords.length}
             />
 
             {/* Dashboard picker; the ledger has its own income + expense options. */}
