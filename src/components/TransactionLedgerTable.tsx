@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -21,7 +21,10 @@ import { formatCurrency, formatNumberForSheet } from '../utils/csvParser';
 import { CategoryBadge } from '../utils/categoryIcons';
 import { MultiCategoryPickerDropdown } from './MultiCategoryPickerDropdown';
 import { countCategories } from '../utils/categoryFilter';
-import { usePrivacyMode, isPrivacyActive } from '../utils/privacyService';
+import { usePrivacyMode } from '../utils/privacyService';
+import {
+  clearTableFilters, defaultLedgerControls, hasActiveTableFilters, type QuickLedgerFilter,
+} from '../utils/ledgerFilters';
 
 interface TransactionLedgerTableProps {
   records: TransactionRecord[];
@@ -37,8 +40,6 @@ interface TransactionLedgerTableProps {
   periodLabel?: string;
   isPrivate?: boolean;
 }
-
-type QuickLedgerFilter = 'all' | 'expenses' | 'income' | 'becorp' | 'credit' | 'savings';
 
 interface TransactionRowProps {
   rec: TransactionRecord;
@@ -312,12 +313,13 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     }
     return formatCurrency(val, showPlus, true);
   };
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const deferredSearchQuery = useDeferredValue(searchQuery);
-  const [quickFilter, setQuickFilter] = useState<QuickLedgerFilter>('all');
-  const [filterBigExpense, setFilterBigExpense] = useState<boolean>(false);
-  const [filterWeekendOnly, setFilterWeekendOnly] = useState<boolean>(false);
-  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'amount_desc'>('newest');
+  const [controls, setControls] = useState(defaultLedgerControls);
+  const { searchQuery, quickFilter, filterBigExpense, filterWeekendOnly, sortOrder } = controls;
+  const deferredQuery = useDeferredValue(searchQuery);
+  // Don't show stale matches while a cleared search catches up.
+  const deferredSearchQuery = searchQuery.trim() ? deferredQuery : '';
+  const clearButtonRef = useRef<HTMLButtonElement>(null);
+  const [pickerVersion, setPickerVersion] = useState(0);
   const [visibleLimit, setVisibleLimit] = useState<number>(80);
 
   const allCategories = useMemo(() => {
@@ -335,21 +337,10 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     return selectedCategory === 'ALL' ? [] : [selectedCategory];
   }, [selectedCategories, selectedCategory]);
 
-  const isFiltered = Boolean(
-    activeCategories.length > 0 ||
-    quickFilter !== 'all' ||
-    searchQuery ||
-    filterBigExpense ||
-    filterWeekendOnly
-  );
-
+  const showClear = hasActiveTableFilters(controls, activeCategories, allCategories);
   const handleClearAllFilters = () => {
-    if (onSelectCategories) onSelectCategories([]);
-    else onSelectCategory('ALL');
-    setQuickFilter('all');
-    setSearchQuery('');
-    setFilterBigExpense(false);
-    setFilterWeekendOnly(false);
+    clearTableFilters(onSelectCategories ?? (() => onSelectCategory('ALL')), setControls);
+    setPickerVersion(version => version + 1); // Discard an open dialog and its local draft.
     setVisibleLimit(80);
   };
 
@@ -538,8 +529,9 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={quickFilter === tab.id}
                 onClick={() => {
-                  setQuickFilter(tab.id);
+                  setControls(prev => ({ ...prev, quickFilter: tab.id }));
                   setVisibleLimit(80);
                 }}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer ${
@@ -562,7 +554,8 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                 placeholder="Tìm món hàng, ngày, ghi chú..."
                 value={searchQuery}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
+                  const value = e.target.value;
+                  setControls(prev => ({ ...prev, searchQuery: value }));
                   setVisibleLimit(80);
                 }}
                 className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
@@ -571,7 +564,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchQuery('');
+                    setControls(prev => ({ ...prev, searchQuery: '' }));
                     setVisibleLimit(80);
                   }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 -m-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
@@ -584,6 +577,8 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
 
             {onSelectCategories ? (
               <MultiCategoryPickerDropdown
+                key={pickerVersion}
+                clearButtonRef={clearButtonRef}
                 allCategories={allCategories}
                 selectedCategories={activeCategories}
                 onChange={(cats) => {
@@ -613,13 +608,11 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
             <button
               type="button"
               onClick={() =>
-                setSortOrder((prev) =>
-                  prev === 'newest'
-                    ? 'oldest'
-                    : prev === 'oldest'
-                    ? 'amount_desc'
-                    : 'newest'
-                )
+                setControls(prev => ({
+                  ...prev,
+                  sortOrder: prev.sortOrder === 'newest' ? 'oldest'
+                    : prev.sortOrder === 'oldest' ? 'amount_desc' : 'newest',
+                }))
               }
               className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
             >
@@ -633,11 +626,12 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               </span>
             </button>
 
-            {isFiltered && (
+            {showClear && (
               <button
                 type="button"
+                ref={clearButtonRef}
                 onClick={handleClearAllFilters}
-                className="px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60"
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60"
               >
                 <FilterX className="w-3.5 h-3.5" />
                 <span>Xóa lọc</span>
@@ -655,8 +649,9 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
 
           <button
             type="button"
+            aria-pressed={filterBigExpense}
             onClick={() => {
-              setFilterBigExpense((prev) => !prev);
+              setControls(prev => ({ ...prev, filterBigExpense: !prev.filterBigExpense }));
               setVisibleLimit(80);
             }}
             className={`px-3 py-1 text-xs rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
@@ -676,8 +671,9 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
 
           <button
             type="button"
+            aria-pressed={filterWeekendOnly}
             onClick={() => {
-              setFilterWeekendOnly((prev) => !prev);
+              setControls(prev => ({ ...prev, filterWeekendOnly: !prev.filterWeekendOnly }));
               setVisibleLimit(80);
             }}
             className={`px-3 py-1 text-xs rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
@@ -694,20 +690,6 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               </span>
             )}
           </button>
-
-          {(filterBigExpense || filterWeekendOnly) && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilterBigExpense(false);
-                setFilterWeekendOnly(false);
-                setVisibleLimit(80);
-              }}
-              className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline ml-1 cursor-pointer shrink-0"
-            >
-              Bỏ lọc thông minh
-            </button>
-          )}
         </div>
       </div>
 
@@ -716,20 +698,11 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
         {displayedRows.length === 0 ? (
           <div className="py-12 px-4 text-center text-slate-500 dark:text-slate-400 text-xs flex flex-col items-center justify-center gap-3">
             <p>
-              {isFiltered
+              {records.length > 0
                 ? 'Không tìm thấy dòng giao dịch nào khớp với bộ lọc hiện tại.'
                 : 'Chưa có giao dịch nào trong sổ cái.'}
             </p>
-            {isFiltered ? (
-              <button
-                type="button"
-                onClick={handleClearAllFilters}
-                className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60"
-              >
-                <FilterX className="w-3.5 h-3.5" />
-                <span>Xóa bộ lọc</span>
-              </button>
-            ) : (
+            {records.length === 0 && (
               <button
                 type="button"
                 onClick={onOpenAddModal}
@@ -776,20 +749,11 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                 <td colSpan={8} className="py-12 text-center text-slate-500 dark:text-slate-400">
                   <div className="flex flex-col items-center justify-center gap-3">
                     <p>
-                      {isFiltered
+                      {records.length > 0
                         ? 'Không tìm thấy dòng giao dịch nào khớp với bộ lọc hiện tại.'
                         : 'Chưa có giao dịch nào trong sổ cái.'}
                     </p>
-                    {isFiltered ? (
-                      <button
-                        type="button"
-                        onClick={handleClearAllFilters}
-                        className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60"
-                      >
-                        <FilterX className="w-3.5 h-3.5" />
-                        <span>Xóa bộ lọc</span>
-                      </button>
-                    ) : (
+                    {records.length === 0 && (
                       <button
                         type="button"
                         onClick={onOpenAddModal}

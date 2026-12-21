@@ -11,6 +11,7 @@ export interface MultiCategoryPickerDropdownProps {
   selectedCategories: string[];
   onChange: (categories: string[]) => void;
   categoryRecordCounts: Record<string, number>;
+  clearButtonRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
 export function MultiCategoryPickerDropdown(props: MultiCategoryPickerDropdownProps) {
@@ -51,7 +52,7 @@ type DialogProps = MultiCategoryPickerDropdownProps & {
 
 // Mount a fresh draft on each open. Renders while editing never replace the scroll container.
 function CategoryDialog({
-  id, triggerRef, allCategories, selectedCategories, categoryRecordCounts, onChange, onDismiss,
+  id, triggerRef, clearButtonRef, allCategories, selectedCategories, categoryRecordCounts, onChange, onDismiss,
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -77,22 +78,25 @@ function CategoryDialog({
       panel.toggleAttribute('data-compact', compact);
       const margin = compact ? 4 : 8;
       const gap = 6;
+      // The toolbar may wrap the clear button onto the line below the trigger.
+      const rect = trigger.getBoundingClientRect();
+      const toolbarBottom = Math.max(rect.bottom, clearButtonRef?.current?.getBoundingClientRect().bottom ?? 0);
+      const below = y + height - margin - toolbarBottom - gap;
       panel.style.maxHeight = `${height - 2 * margin}px`;
       if (!desktop.matches) {
+        if (clearButtonRef?.current && below >= 260) panel.style.maxHeight = `${Math.min(below, height - 2 * margin)}px`;
         panel.style.left = `${x + margin}px`;
         panel.style.width = `${width - 2 * margin}px`;
         panel.style.top = `${y + height - margin - panel.offsetHeight}px`;
         return;
       }
       panel.style.width = `${Math.min(300, width - 2 * margin)}px`;
-      const rect = trigger.getBoundingClientRect();
-      const below = y + height - margin - rect.bottom - gap;
       const above = rect.top - gap - y - margin;
       const flip = below < panel.offsetHeight && above > below;
       // For very short windows, allow overlap with the trigger rather than hiding the footer.
       const room = Math.max(220, flip ? above : below);
       panel.style.maxHeight = `${Math.min(room, height - 2 * margin)}px`;
-      const top = flip ? rect.top - gap - panel.offsetHeight : rect.bottom + gap;
+      const top = flip ? rect.top - gap - panel.offsetHeight : toolbarBottom + gap;
       panel.style.top = `${Math.max(y + margin, Math.min(top, y + height - margin - panel.offsetHeight))}px`;
       panel.style.left = `${Math.max(x + margin, Math.min(rect.left, x + width - margin - panel.offsetWidth))}px`;
     };
@@ -114,7 +118,7 @@ function CategoryDialog({
       dialog.close();
       trigger.focus({ preventScroll: true });
     };
-  }, [triggerRef]);
+  }, [triggerRef, clearButtonRef]);
 
   const apply = () => {
     const next = appliedCategories(allCategories, draftSelected);
@@ -128,7 +132,15 @@ function CategoryDialog({
       id={id} ref={dialogRef} aria-label="Lọc theo danh mục" aria-modal="true"
       className="fixed inset-0 z-[9999] m-0 size-full max-h-none max-w-none overflow-hidden overscroll-none bg-transparent p-0 text-[var(--ink)] backdrop:bg-slate-950/35 sm:backdrop:bg-transparent"
       onCancel={onDismiss}
-      onClick={e => { if (e.target === e.currentTarget) onDismiss(); }}
+      onClick={e => {
+        if (e.target !== e.currentTarget) return;
+        // The modal intercepts taps on the toolbar. Only the visible clear button
+        // may also act on dismissal; every other backdrop tap just cancels.
+        e.currentTarget.close();
+        onDismiss();
+        const clear = clearButtonRef?.current;
+        if (clear?.contains(document.elementFromPoint(e.clientX, e.clientY))) clear.click();
+      }}
     >
       <div
         ref={panelRef} tabIndex={-1}

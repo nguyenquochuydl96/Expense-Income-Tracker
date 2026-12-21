@@ -2668,21 +2668,6 @@ export default function App() {
               />
             )}
 
-            {/* Reset Filter Button if active */}
-            {(!isAllMonthsSelected || selectedMonths.length !== 1 || selectedMonths[0] !== defaultLatestMonth || !isAllCategoriesSelected) && (
-              <button
-                type="button"
-                onClick={() => {
-                  userHasManuallySelectedMonthRef.current = false;
-                  setSelectedMonths([defaultLatestMonth]);
-                  setSelectedCategories([]);
-                }}
-                className="text-xs text-[var(--accent-text)] hover:underline font-semibold px-2 py-1 cursor-pointer"
-              >
-                Đặt lại bộ lọc
-              </button>
-            )}
-
             {/* Quick Move Budget Button */}
             <button
               type="button"
@@ -2795,13 +2780,15 @@ export default function App() {
                   </strong>
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCategories([])}
-                className="px-3 py-1 font-semibold text-xs text-sky-800 dark:text-sky-200 bg-white dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-slate-700 border border-sky-300 dark:border-sky-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
-              >
-                ✕ Xem tất cả danh mục
-              </button>
+              {activeTab === 'dashboard' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategories([])}
+                  className="px-3 py-1 font-semibold text-xs text-sky-800 dark:text-sky-200 bg-white dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-slate-700 border border-sky-300 dark:border-sky-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                >
+                  ✕ Xem tất cả danh mục
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
