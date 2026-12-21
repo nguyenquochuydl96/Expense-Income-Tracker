@@ -22,6 +22,7 @@ import { usePrivacyMode } from './utils/privacyService';
 import { useThemeMode } from './utils/themeService';
 import { MultiMonthPickerDropdown, formatSelectedMonthsDisplay } from './components/MultiMonthPickerDropdown';
 import { MultiCategoryPickerDropdown } from './components/MultiCategoryPickerDropdown';
+import { countCategories } from './utils/categoryFilter';
 import { KinloCashflowCard } from './components/KinloCashflowCard';
 import { KinloBankAccountsCard } from './components/KinloBankAccountsCard';
 import {
@@ -749,13 +750,9 @@ export default function App() {
     return Array.from(set);
   }, [allRecords]);
 
-  const isAllCategoriesSelected = useMemo(() => {
-    return (
-      selectedCategories.length === 0 ||
-      selectedCategories.includes('ALL') ||
-      (allCategories.length > 0 && selectedCategories.length >= allCategories.length)
-    );
-  }, [selectedCategories, allCategories]);
+  // Ledger includes income categories; its partial selection can exceed the entire
+  // expense-only dashboard list. Only explicit all sentinels clear the shared filter.
+  const isAllCategoriesSelected = selectedCategories.length === 0 || selectedCategories.includes('ALL');
 
   // Derived single category for backward compatibility
   const selectedCategory = useMemo(() => {
@@ -764,17 +761,7 @@ export default function App() {
     return selectedCategories[0] || 'ALL';
   }, [isAllCategoriesSelected, selectedCategories]);
 
-  const handleSelectCategories = useCallback((cats: string[]) => {
-    if (
-      cats.length === 0 ||
-      cats.includes('ALL') ||
-      (allCategories.length > 0 && cats.length >= allCategories.length)
-    ) {
-      setSelectedCategories([]);
-    } else {
-      setSelectedCategories(cats);
-    }
-  }, [allCategories]);
+  const handleSelectCategories = setSelectedCategories;
 
   const handleSelectCategory = useCallback((cat: string) => {
     if (cat === 'ALL') {
@@ -803,7 +790,7 @@ export default function App() {
         }
       } else {
         const next = [...selectedCategories, cat];
-        if (next.length >= allCategories.length) {
+        if (allCategories.every(name => next.includes(name))) {
           setSelectedCategories([]);
         } else {
           setSelectedCategories(next);
@@ -874,20 +861,7 @@ export default function App() {
     return allRecords.filter((r) => r.monthKey && monthSet.has(r.monthKey));
   }, [allRecords, isAllMonthsSelected, selectedMonths]);
 
-  // Category record counts & spent totals for periodRecords (for category dropdown)
-  const { categoryRecordCounts, categorySpentTotals } = useMemo(() => {
-    const counts: Record<string, number> = {};
-    const spents: Record<string, number> = {};
-    for (const r of periodRecords) {
-      if (r.category) {
-        counts[r.category] = (counts[r.category] || 0) + 1;
-        if (r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)) {
-          spents[r.category] = (spents[r.category] || 0) + r.amount;
-        }
-      }
-    }
-    return { categoryRecordCounts: counts, categorySpentTotals: spents };
-  }, [periodRecords]);
+  const categoryRecordCounts = useMemo(() => countCategories(periodRecords), [periodRecords]);
 
   const handleSelectMonth = useCallback((mKey: string) => {
     userHasManuallySelectedMonthRef.current = true;
@@ -2684,15 +2658,13 @@ export default function App() {
               totalRecordCount={allRecords.length}
             />
 
-            {/* Filter 2: Multi-Category Picker Dropdown (Only show on dashboard and ledger tabs) */}
+            {/* Dashboard picker; the ledger has its own income + expense options. */}
             {activeTab === 'dashboard' && (
               <MultiCategoryPickerDropdown
                 allCategories={allCategories}
-                selectedCategories={isAllCategoriesSelected ? allCategories : selectedCategories}
+                selectedCategories={selectedCategories}
                 onChange={handleSelectCategories}
                 categoryRecordCounts={categoryRecordCounts}
-                categorySpentTotals={categorySpentTotals}
-                totalRecordCount={periodRecords.length}
               />
             )}
 

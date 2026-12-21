@@ -20,6 +20,7 @@ import {
 import { formatCurrency, formatNumberForSheet } from '../utils/csvParser';
 import { CategoryBadge } from '../utils/categoryIcons';
 import { MultiCategoryPickerDropdown } from './MultiCategoryPickerDropdown';
+import { countCategories } from '../utils/categoryFilter';
 import { usePrivacyMode, isPrivacyActive } from '../utils/privacyService';
 
 interface TransactionLedgerTableProps {
@@ -324,20 +325,18 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     records.forEach((r) => {
       if (r.category) set.add(r.category);
     });
-    return Array.from(set).sort();
-  }, [records]);
+    // Keep previously selected custom categories available even in an empty month.
+    selectedCategories?.forEach(name => { if (name !== 'ALL') set.add(name); });
+    return Array.from(set);
+  }, [records, selectedCategories]);
 
-  const isAllCategoriesSelected = useMemo(() => {
-    return (
-      !selectedCategories ||
-      selectedCategories.length === 0 ||
-      selectedCategories.includes('ALL') ||
-      (allCategories.length > 0 && selectedCategories.length >= allCategories.length)
-    );
-  }, [selectedCategories, allCategories]);
+  const activeCategories = useMemo(() => {
+    if (selectedCategories?.length) return selectedCategories.includes('ALL') ? [] : selectedCategories;
+    return selectedCategory === 'ALL' ? [] : [selectedCategory];
+  }, [selectedCategories, selectedCategory]);
 
   const isFiltered = Boolean(
-    (!isAllCategoriesSelected || selectedCategory !== 'ALL') ||
+    activeCategories.length > 0 ||
     quickFilter !== 'all' ||
     searchQuery ||
     filterBigExpense ||
@@ -345,8 +344,8 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
   );
 
   const handleClearAllFilters = () => {
-    onSelectCategory('ALL');
-    if (onSelectCategories) onSelectCategories(allCategories);
+    if (onSelectCategories) onSelectCategories([]);
+    else onSelectCategory('ALL');
     setQuickFilter('all');
     setSearchQuery('');
     setFilterBigExpense(false);
@@ -354,29 +353,13 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     setVisibleLimit(80);
   };
 
-  const { categoryRecordCounts, categorySpentTotals } = useMemo(() => {
-    const counts: Record<string, number> = {};
-    const spents: Record<string, number> = {};
-    records.forEach((r) => {
-      if (r.category) {
-        counts[r.category] = (counts[r.category] || 0) + 1;
-        if (r.sheetType === 'Expenses') {
-          spents[r.category] = (spents[r.category] || 0) + r.amount;
-        }
-      }
-    });
-    return { categoryRecordCounts: counts, categorySpentTotals: spents };
-  }, [records]);
+  const categoryRecordCounts = useMemo(() => countCategories(records), [records]);
 
   const filteredRecords = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
 
     const list = records.filter((rec) => {
-      if (!isAllCategoriesSelected && selectedCategories && selectedCategories.length > 0) {
-        if (!selectedCategories.includes(rec.category)) return false;
-      } else if (selectedCategory !== 'ALL' && rec.category !== selectedCategory) {
-        return false;
-      }
+      if (activeCategories.length && !activeCategories.includes(rec.category)) return false;
       if (quickFilter === 'expenses' && rec.sheetType !== 'Expenses') return false;
       if (quickFilter === 'income' && rec.sheetType !== 'Income') return false;
       if (quickFilter === 'becorp' && rec.beCorp === 0) return false;
@@ -415,9 +398,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     });
   }, [
     records,
-    selectedCategory,
-    selectedCategories,
-    isAllCategoriesSelected,
+    activeCategories,
     quickFilter,
     deferredSearchQuery,
     sortOrder,
@@ -604,27 +585,12 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
             {onSelectCategories ? (
               <MultiCategoryPickerDropdown
                 allCategories={allCategories}
-                selectedCategories={
-                  selectedCategories && selectedCategories.length > 0
-                    ? selectedCategories
-                    : selectedCategory !== 'ALL'
-                    ? [selectedCategory]
-                    : allCategories
-                }
+                selectedCategories={activeCategories}
                 onChange={(cats) => {
                   onSelectCategories(cats);
-                  if (cats.length === 1) {
-                    onSelectCategory(cats[0]);
-                  } else if (cats.length === allCategories.length || cats.length === 0) {
-                    onSelectCategory('ALL');
-                  } else {
-                    onSelectCategory(cats[0]);
-                  }
                   setVisibleLimit(80);
                 }}
                 categoryRecordCounts={categoryRecordCounts}
-                categorySpentTotals={categorySpentTotals}
-                totalRecordCount={records.length}
               />
             ) : (
               <select
