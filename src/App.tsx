@@ -2915,6 +2915,7 @@ export default function App() {
                 <div key="ledger" className="animate-in fade-in duration-200">
                   <Suspense fallback={<TableSkeletonLoader label="Đang tải sổ chi tiết giao dịch..." />}>
                     <TransactionLedgerTable
+                      allRecords={allRecords}
                       records={periodRecords}
                       selectedCategory={selectedCategory}
                       onSelectCategory={handleSelectCategory}

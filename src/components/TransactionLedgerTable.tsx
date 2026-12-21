@@ -12,22 +12,20 @@ import {
   Calendar,
   Sparkles,
 } from 'lucide-react';
-import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
-  TransactionRecord,
-} from '../types/finance';
+import type { TransactionRecord } from '../types/finance';
 import { formatCurrency, formatNumberForSheet } from '../utils/csvParser';
 import { CategoryBadge } from '../utils/categoryIcons';
 import { MultiCategoryPickerDropdown } from './MultiCategoryPickerDropdown';
 import { countCategories } from '../utils/categoryFilter';
 import { usePrivacyMode } from '../utils/privacyService';
 import {
-  clearTableFilters, defaultLedgerControls, hasActiveTableFilters, type QuickLedgerFilter,
+  clearTableFilters, defaultLedgerControls, hasActiveTableFilters,
+  ledgerCategoryOptions, recordsForLedgerType, scopedCategories, type QuickLedgerFilter,
 } from '../utils/ledgerFilters';
 
 interface TransactionLedgerTableProps {
   records: TransactionRecord[];
+  allRecords?: TransactionRecord[];
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
   selectedCategories?: string[];
@@ -292,6 +290,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = React.memo(({
 
 export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = React.memo(({
   records,
+  allRecords = records,
   selectedCategory,
   onSelectCategory,
   selectedCategories,
@@ -322,40 +321,37 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
   const [pickerVersion, setPickerVersion] = useState(0);
   const [visibleLimit, setVisibleLimit] = useState<number>(80);
 
-  const allCategories = useMemo(() => {
-    const set = new Set<string>([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES]);
-    records.forEach((r) => {
-      if (r.category) set.add(r.category);
-    });
-    // Keep previously selected custom categories available even in an empty month.
-    selectedCategories?.forEach(name => { if (name !== 'ALL') set.add(name); });
-    return Array.from(set);
-  }, [records, selectedCategories]);
-
+  const options = useMemo(() => ledgerCategoryOptions(allRecords), [allRecords]);
+  const availableCategories = options[quickFilter];
+  const typeRecords = useMemo(() => recordsForLedgerType(records, quickFilter), [records, quickFilter]);
+  const categoryRecordCounts = useMemo(() => countCategories(typeRecords), [typeRecords]);
   const activeCategories = useMemo(() => {
-    if (selectedCategories?.length) return selectedCategories.includes('ALL') ? [] : selectedCategories;
-    return selectedCategory === 'ALL' ? [] : [selectedCategory];
-  }, [selectedCategories, selectedCategory]);
+    const selected = selectedCategories?.length ? selectedCategories : [selectedCategory];
+    return scopedCategories(selected, availableCategories);
+  }, [selectedCategories, selectedCategory, availableCategories]);
 
-  const showClear = hasActiveTableFilters(controls, activeCategories, allCategories);
+  const handleTypeChange = (type: QuickLedgerFilter) => {
+    const next = scopedCategories(activeCategories, options[type]);
+    if (next.length !== activeCategories.length) {
+      if (onSelectCategories) onSelectCategories(next);
+      else onSelectCategory(next[0] ?? 'ALL');
+    }
+    setControls(prev => ({ ...prev, quickFilter: type }));
+    setVisibleLimit(80);
+  };
+
+  const showClear = hasActiveTableFilters(controls, activeCategories, availableCategories);
   const handleClearAllFilters = () => {
     clearTableFilters(onSelectCategories ?? (() => onSelectCategory('ALL')), setControls);
     setPickerVersion(version => version + 1); // Discard an open dialog and its local draft.
     setVisibleLimit(80);
   };
 
-  const categoryRecordCounts = useMemo(() => countCategories(records), [records]);
-
   const filteredRecords = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
 
-    const list = records.filter((rec) => {
+    const list = typeRecords.filter((rec) => {
       if (activeCategories.length && !activeCategories.includes(rec.category)) return false;
-      if (quickFilter === 'expenses' && rec.sheetType !== 'Expenses') return false;
-      if (quickFilter === 'income' && rec.sheetType !== 'Income') return false;
-      if (quickFilter === 'becorp' && rec.beCorp === 0) return false;
-      if (quickFilter === 'credit' && rec.credit === 0) return false;
-      if (quickFilter === 'savings' && rec.category !== 'Tiết kiệm') return false;
 
       // Smart Quick Filters
       if (filterBigExpense && Math.abs(rec.amount) < 1000000) return false;
@@ -388,9 +384,8 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
       return sortOrder === 'newest' ? idxB - idxA : idxA - idxB;
     });
   }, [
-    records,
+    typeRecords,
     activeCategories,
-    quickFilter,
     deferredSearchQuery,
     sortOrder,
     filterBigExpense,
@@ -523,17 +518,13 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                 { id: 'income', label: 'Thu' },
                 { id: 'becorp', label: 'BE Corp' },
                 { id: 'credit', label: 'Credit' },
-                { id: 'savings', label: 'Tiết kiệm' },
               ] as { id: QuickLedgerFilter; label: string }[]
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 aria-pressed={quickFilter === tab.id}
-                onClick={() => {
-                  setControls(prev => ({ ...prev, quickFilter: tab.id }));
-                  setVisibleLimit(80);
-                }}
+                onClick={() => handleTypeChange(tab.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   quickFilter === tab.id
                     ? 'bg-white dark:bg-indigo-600 text-indigo-950 dark:text-white shadow-xs border border-slate-200/80 dark:border-indigo-500'
@@ -579,7 +570,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               <MultiCategoryPickerDropdown
                 key={pickerVersion}
                 clearButtonRef={clearButtonRef}
-                allCategories={allCategories}
+                allCategories={availableCategories}
                 selectedCategories={activeCategories}
                 onChange={(cats) => {
                   onSelectCategories(cats);
@@ -597,7 +588,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                 className="px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
               >
                 <option value="ALL">Tất cả danh mục</option>
-                {allCategories.map((cat) => (
+                {availableCategories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>

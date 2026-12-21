@@ -1,4 +1,46 @@
-export type QuickLedgerFilter = 'all' | 'expenses' | 'income' | 'becorp' | 'credit' | 'savings';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type TransactionRecord } from '../types/finance';
+import { appliedCategories, categoryResults } from './categoryFilter';
+
+export type QuickLedgerFilter = 'all' | 'expenses' | 'income' | 'becorp' | 'credit';
+
+// Build the catalogue from the complete ledger, not just the displayed months.
+export function ledgerCategoryOptions(
+  records: readonly Pick<TransactionRecord, 'sheetType' | 'category'>[],
+): Record<QuickLedgerFilter, string[]> {
+  const expenseNames = new Set<string>(EXPENSE_CATEGORIES);
+  const incomeNames = new Set<string>(INCOME_CATEGORIES);
+  for (const { sheetType, category } of records) {
+    if (!category) continue;
+    const names = sheetType === 'Income' ? incomeNames : expenseNames;
+    names.add(category);
+  }
+  const expenses = categoryResults([...expenseNames], '');
+  const income = categoryResults([...incomeNames], '');
+  return {
+    all: categoryResults([...new Set([...expenses, ...income])], ''),
+    expenses, income, becorp: expenses, credit: expenses,
+  };
+}
+
+// Counts and table rows start with exactly the same period + transaction type.
+export function recordsForLedgerType<T extends Pick<TransactionRecord, 'sheetType' | 'beCorp' | 'credit'>>(
+  records: readonly T[], type: QuickLedgerFilter,
+) {
+  if (type === 'all') return records;
+  return records.filter(record => {
+    if (type === 'income') return record.sheetType === 'Income';
+    if (record.sheetType !== 'Expenses') return false;
+    if (type === 'becorp') return Boolean(record.beCorp);
+    if (type === 'credit') return Boolean(record.credit);
+    return true;
+  });
+}
+
+export function scopedCategories(selected: readonly string[], available: readonly string[]) {
+  if (!selected.length || selected.includes('ALL')) return [];
+  // No compatible names on a tab switch means all, not a blocked empty draft.
+  return appliedCategories(available, new Set(selected)) ?? [];
+}
 
 export interface LedgerControls {
   quickFilter: QuickLedgerFilter;
