@@ -117,6 +117,157 @@ export function getRealtimeBillingCycleRange(
 }
 
 /**
+ * Resolves the Dashboard billing cycle range for a single selected month:
+ * - When viewing the current calendar month (matching `referenceDate`), uses the active open cycle
+ *   (`getActiveBillingCycleRange`) so BE Corp (26–25) and Credit (20–19) advance immediately on days 26–31 / 20–31
+ *   and match Check tiền 100%.
+ * - When viewing any past (or non-current) month, uses the fixed billing cycle for that month (`getBillingCycleRange`).
+ */
+export function getDashboardBillingCycleRange(
+  monthKey: string,
+  startDay: number,
+  endDay: number,
+  referenceDate: Date = new Date()
+): CycleRange {
+  const currentMonthKey = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
+  if (monthKey === currentMonthKey) {
+    return getActiveBillingCycleRange(startDay, endDay, referenceDate);
+  }
+  return getBillingCycleRange(monthKey, startDay, endDay);
+}
+
+export interface DashboardCycleSummary {
+  beRange: CycleRange;
+  creditRange: CycleRange;
+  beRanges: CycleRange[];
+  creditRanges: CycleRange[];
+  beCorpCycleTotal: number;
+  beCorpCount: number;
+  creditCycleTotal: number;
+  creditCount: number;
+}
+
+/**
+ * Computes Dashboard BE Corp & Credit cycle ranges and totals across `allRecords`
+ * (never pre-sliced to a single calendar month) while excluding budget transfers.
+ * - Single month matching today's YYYY-MM -> active open cycle (`getActiveBillingCycleRange`).
+ * - Single past/other month -> fixed cycle for that month (`getBillingCycleRange`).
+ * - Multiple selected months -> union of `getBillingCycleRange` across selected months.
+ * - All months selected -> all external expense records across all time.
+ */
+export function computeDashboardBillingCycles<T extends {
+  sheetType?: string;
+  purchaseItem?: string;
+  note?: string;
+  category?: string;
+  isoDate: string;
+  beCorp: number;
+  credit: number;
+}>(
+  allRecords: T[],
+  options: {
+    selectedMonths: string[];
+    isAllMonthsSelected: boolean;
+    fallbackMonth: string;
+    beCorpStartDay: number;
+    beCorpEndDay: number;
+    creditStartDay: number;
+    creditEndDay: number;
+    referenceDate?: Date;
+    categoriesFilter?: Set<string>;
+  }
+): DashboardCycleSummary {
+  const referenceDate = options.referenceDate ?? new Date();
+  const isSingleMonthSelection = !options.isAllMonthsSelected && options.selectedMonths.length === 1;
+  const singleMonthKey = isSingleMonthSelection ? options.selectedMonths[0] : options.fallbackMonth;
+
+  const activeBeCycle = isSingleMonthSelection
+    ? getDashboardBillingCycleRange(singleMonthKey, options.beCorpStartDay, options.beCorpEndDay, referenceDate)
+    : options.isAllMonthsSelected
+      ? getDashboardBillingCycleRange(options.fallbackMonth, options.beCorpStartDay, options.beCorpEndDay, referenceDate)
+      : getBillingCycleRange(options.selectedMonths[0] || options.fallbackMonth, options.beCorpStartDay, options.beCorpEndDay);
+
+  const activeCreditCycle = isSingleMonthSelection
+    ? getDashboardBillingCycleRange(singleMonthKey, options.creditStartDay, options.creditEndDay, referenceDate)
+    : options.isAllMonthsSelected
+      ? getDashboardBillingCycleRange(options.fallbackMonth, options.creditStartDay, options.creditEndDay, referenceDate)
+      : getBillingCycleRange(options.selectedMonths[0] || options.fallbackMonth, options.creditStartDay, options.creditEndDay);
+
+  const beRanges = options.isAllMonthsSelected
+    ? []
+    : isSingleMonthSelection
+      ? [activeBeCycle]
+      : options.selectedMonths.map((m) =>
+          getBillingCycleRange(m, options.beCorpStartDay, options.beCorpEndDay)
+        );
+
+  const creditRanges = options.isAllMonthsSelected
+    ? []
+    : isSingleMonthSelection
+      ? [activeCreditCycle]
+      : options.selectedMonths.map((m) =>
+          getBillingCycleRange(m, options.creditStartDay, options.creditEndDay)
+        );
+
+  let beCorpCycleTotal = 0;
+  let beCorpCount = 0;
+  let creditCycleTotal = 0;
+  let creditCount = 0;
+
+  for (const r of allRecords) {
+    if (r.sheetType !== 'Expenses' || isBudgetTransferRecord(r)) {
+      continue;
+    }
+    if (options.categoriesFilter && (!r.category || !options.categoriesFilter.has(r.category))) {
+      continue;
+    }
+
+    if (r.beCorp !== 0) {
+      const inBeCycle = options.isAllMonthsSelected
+        ? true
+        : Boolean(r.isoDate) && beRanges.some((rng) => r.isoDate >= rng.startDate && r.isoDate <= rng.endDate);
+      if (inBeCycle) {
+        beCorpCycleTotal += r.beCorp;
+        beCorpCount += 1;
+      }
+    }
+
+    if (r.credit !== 0) {
+      const inCreditCycle = options.isAllMonthsSelected
+        ? true
+        : Boolean(r.isoDate) && creditRanges.some((rng) => r.isoDate >= rng.startDate && r.isoDate <= rng.endDate);
+      if (inCreditCycle) {
+        creditCycleTotal += r.credit;
+        creditCount += 1;
+      }
+    }
+  }
+
+  const beDisplayLabel = options.isAllMonthsSelected
+    ? 'Tất cả chu kỳ BE'
+    : options.selectedMonths.length > 1
+      ? `${options.selectedMonths.length} chu kỳ BE đã chọn`
+      : activeBeCycle.displayLabel;
+
+  const creditDisplayLabel = options.isAllMonthsSelected
+    ? 'Tất cả kỳ sao kê thẻ'
+    : options.selectedMonths.length > 1
+      ? `${options.selectedMonths.length} kỳ sao kê thẻ đã chọn`
+      : activeCreditCycle.displayLabel;
+
+  return {
+    beRange: { ...activeBeCycle, displayLabel: beDisplayLabel },
+    creditRange: { ...activeCreditCycle, displayLabel: creditDisplayLabel },
+    beRanges,
+    creditRanges,
+    beCorpCycleTotal,
+    beCorpCount,
+    creditCycleTotal,
+    creditCount,
+  };
+}
+
+/**
  * Filter records by ISO date range
  */
 export function filterRecordsByDateRange<T extends { isoDate: string }>(

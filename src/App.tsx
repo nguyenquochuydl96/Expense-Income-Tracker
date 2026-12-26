@@ -49,7 +49,7 @@ import {
   parseDateString,
 } from './utils/csvParser';
 import {
-  getBillingCycleRange,
+  computeDashboardBillingCycles,
   isBudgetTransferRecord,
 } from './utils/cycleUtils';
 import { SEED_INCOME_RECORDS, SEED_BUDGET_TRANSFERS } from './utils/seedData';
@@ -939,23 +939,6 @@ export default function App() {
     return buildItemSuggestions(allRecords);
   }, [allRecords]);
 
-  // Cycle range calculations for BE Corp and Credit for the active month
-  const activeBeCycle = useMemo(() => {
-    return getBillingCycleRange(
-      selectedMonth !== 'ALL' ? selectedMonth : defaultLatestMonth,
-      beCorpStartDay,
-      beCorpEndDay
-    );
-  }, [selectedMonth, defaultLatestMonth, beCorpStartDay, beCorpEndDay]);
-
-  const activeCreditCycle = useMemo(() => {
-    return getBillingCycleRange(
-      selectedMonth !== 'ALL' ? selectedMonth : defaultLatestMonth,
-      creditStartDay,
-      creditEndDay
-    );
-  }, [selectedMonth, defaultLatestMonth, creditStartDay, creditEndDay]);
-
   // KPI calculations (Separating BE Corp & Credit into their own independent cycles)
   const kpiStats = useMemo(() => {
     let sheetIncome = 0;
@@ -992,61 +975,17 @@ export default function App() {
     const effectiveIncome = sheetIncome;
     const netBalance = effectiveIncome - totalExpense;
 
-    // Distinct cycle calculations for BE Corp and Credit across all selected months
-    let beCorpCycleTotal = 0;
-    let beCorpCount = 0;
-    let creditCycleTotal = 0;
-    let creditCount = 0;
-
-    if (isAllMonthsSelected) {
-      for (const r of allRecords) {
-        if (r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)) {
-          if (r.beCorp !== 0) {
-            beCorpCycleTotal += r.beCorp;
-            beCorpCount += 1;
-          }
-          if (r.credit !== 0) {
-            creditCycleTotal += r.credit;
-            creditCount += 1;
-          }
-        }
-      }
-    } else {
-      // Filter by respective cycle dates across each selected month
-      const beRanges = selectedMonths.map((m) => getBillingCycleRange(m, beCorpStartDay, beCorpEndDay));
-      const creditRanges = selectedMonths.map((m) => getBillingCycleRange(m, creditStartDay, creditEndDay));
-
-      for (const r of allRecords) {
-        if (r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)) {
-          if (
-            r.beCorp !== 0 &&
-            beRanges.some((rng) => r.isoDate >= rng.startDate && r.isoDate <= rng.endDate)
-          ) {
-            beCorpCycleTotal += r.beCorp;
-            beCorpCount += 1;
-          }
-          if (
-            r.credit !== 0 &&
-            creditRanges.some((rng) => r.isoDate >= rng.startDate && r.isoDate <= rng.endDate)
-          ) {
-            creditCycleTotal += r.credit;
-            creditCount += 1;
-          }
-        }
-      }
-    }
-
-    const beDisplayLabel = isAllMonthsSelected
-      ? 'Tất cả chu kỳ BE'
-      : selectedMonths.length > 1
-        ? `${selectedMonths.length} chu kỳ BE đã chọn`
-        : activeBeCycle.displayLabel;
-
-    const creditDisplayLabel = isAllMonthsSelected
-      ? 'Tất cả kỳ sao kê thẻ'
-      : selectedMonths.length > 1
-        ? `${selectedMonths.length} kỳ sao kê thẻ đã chọn`
-        : activeCreditCycle.displayLabel;
+    // Distinct cycle calculations for BE Corp (26–25) & Credit (20–19) over allRecords
+    // (advances to active open cycle when viewing current calendar month, matching Check tiền 100%)
+    const cycleSummary = computeDashboardBillingCycles(allRecords, {
+      selectedMonths,
+      isAllMonthsSelected,
+      fallbackMonth: defaultLatestMonth,
+      beCorpStartDay,
+      beCorpEndDay,
+      creditStartDay,
+      creditEndDay,
+    });
 
     return {
       sheetIncome,
@@ -1056,12 +995,12 @@ export default function App() {
       savingsExpense,
       livingExpense,
       negativeExpenseOffsets,
-      beCorpCycleTotal,
-      beCorpCount,
-      creditCycleTotal,
-      creditCount,
-      beRange: { ...activeBeCycle, displayLabel: beDisplayLabel },
-      creditRange: { ...activeCreditCycle, displayLabel: creditDisplayLabel },
+      beCorpCycleTotal: cycleSummary.beCorpCycleTotal,
+      beCorpCount: cycleSummary.beCorpCount,
+      creditCycleTotal: cycleSummary.creditCycleTotal,
+      creditCount: cycleSummary.creditCount,
+      beRange: cycleSummary.beRange,
+      creditRange: cycleSummary.creditRange,
       netBalance,
       expenseCount,
       incomeCount,
@@ -1070,12 +1009,9 @@ export default function App() {
     periodRecords,
     allRecords,
     monthlyBaseIncome,
-    selectedMonth,
     selectedMonths,
     isAllMonthsSelected,
-    availableMonths.length,
-    activeBeCycle,
-    activeCreditCycle,
+    defaultLatestMonth,
     beCorpStartDay,
     beCorpEndDay,
     creditStartDay,
@@ -1156,6 +1092,16 @@ export default function App() {
     }
 
     const remaining = totalEffectiveBudget - totalSpent;
+    const categoryCycleSummary = computeDashboardBillingCycles(allRecords, {
+      selectedMonths,
+      isAllMonthsSelected,
+      fallbackMonth: defaultLatestMonth,
+      beCorpStartDay,
+      beCorpEndDay,
+      creditStartDay,
+      creditEndDay,
+      categoriesFilter: new Set(targetCategories),
+    });
     const displayLabel =
       targetCategories.length === 1
         ? targetCategories[0]
@@ -1172,6 +1118,10 @@ export default function App() {
       remaining,
       beCorp: totalBeCorp,
       credit: totalCredit,
+      beCorpCycleTotal: categoryCycleSummary.beCorpCycleTotal,
+      beCorpCount: categoryCycleSummary.beCorpCount,
+      creditCycleTotal: categoryCycleSummary.creditCycleTotal,
+      creditCount: categoryCycleSummary.creditCount,
       count: totalCount,
       percentage: totalPercentage,
     };
@@ -1183,7 +1133,12 @@ export default function App() {
     selectedMonths,
     selectedMonth,
     defaultLatestMonth,
+    allRecords,
     periodRecords,
+    beCorpStartDay,
+    beCorpEndDay,
+    creditStartDay,
+    creditEndDay,
     kpiStats.effectiveIncome,
     memoizedRolloverResult,
   ]);
@@ -2853,13 +2808,13 @@ export default function App() {
                     {/* Right 5 Cols: Category In the Bank & Cards Card */}
                     <div className="lg:col-span-5">
                       <KinloBankAccountsCard
-                        beCorpAmount={categoryKpiStats.beCorp}
-                        creditAmount={categoryKpiStats.credit}
-                        beCorpCount={0}
-                        creditCount={0}
+                        beCorpAmount={categoryKpiStats.beCorpCycleTotal}
+                        creditAmount={categoryKpiStats.creditCycleTotal}
+                        beCorpCount={categoryKpiStats.beCorpCount}
+                        creditCount={categoryKpiStats.creditCount}
                         beRangeLabel={kpiStats.beRange.displayLabel}
                         creditRangeLabel={kpiStats.creditRange.displayLabel}
-                        creditEndDate={!isAllMonthsSelected && selectedMonths.length <= 1 ? kpiStats.creditRange.endDate : undefined}
+                        creditEndDate={!isAllMonthsSelected && selectedMonths.length === 1 ? kpiStats.creditRange.endDate : undefined}
                         onReconcileClick={() => setActiveTab('reconcile')}
                         className="h-full"
                       />
@@ -2894,7 +2849,7 @@ export default function App() {
                         creditCount={kpiStats.creditCount}
                         beRangeLabel={kpiStats.beRange.displayLabel}
                         creditRangeLabel={kpiStats.creditRange.displayLabel}
-                        creditEndDate={!isAllMonthsSelected && selectedMonths.length <= 1 ? kpiStats.creditRange.endDate : undefined}
+                        creditEndDate={!isAllMonthsSelected && selectedMonths.length === 1 ? kpiStats.creditRange.endDate : undefined}
                         onReconcileClick={() => setActiveTab('reconcile')}
                         className="h-full"
                       />

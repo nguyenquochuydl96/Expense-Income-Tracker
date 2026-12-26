@@ -2,9 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { BudgetTransferRecord, TransactionRecord } from '../../src/types/finance';
-import { getActiveBillingCycleRange, getRealtimeBillingCycleRange } from '../../src/utils/cycleUtils';
+import {
+  computeDashboardBillingCycles,
+  getActiveBillingCycleRange,
+  getDashboardBillingCycleRange,
+  getRealtimeBillingCycleRange,
+} from '../../src/utils/cycleUtils';
 import { creditStatementStatus } from '../../src/components/KinloBankAccountsCard';
-import { calculateCumulativeLedgerCashBalance } from '../../src/utils/reconcileUtils';
+import {
+  calculateCumulativeLedgerCashBalance,
+  calculateReconcileCycleLedgerTotals,
+} from '../../src/utils/reconcileUtils';
 import { computeMultiMonthRollover } from '../../src/utils/budgetUtils';
 import { SEED_BUDGET_TRANSFERS } from '../../src/utils/seedData';
 import {
@@ -221,4 +229,125 @@ test('P1: CSV export includes UTF-8 BOM, both Income & Expenses, Note header, nu
   assert.equal(parseDateString('Tổng cộng').invalidDate, true);
   assert.equal(parseDateString('').invalidDate, true);
   assert.equal(parseDateString('12/27/2026').invalidDate, undefined);
+});
+
+test('Dashboard billing cycles: sync with active open period on current month, keep fixed past month, and match Check tiền 100%', () => {
+  const dec27 = new Date(2026, 11, 27); // 2026-12-27
+  const dec15 = new Date(2026, 11, 15); // 2026-12-15
+
+  // 1) Dec 27 viewing current month 2026-12 -> BE Corp 26/12/2026–25/01/2027, Credit 20/12/2026–19/01/2027
+  const beCurrentDec27 = getDashboardBillingCycleRange('2026-12', 26, 25, dec27);
+  assert.equal(beCurrentDec27.startDate, '2026-12-26');
+  assert.equal(beCurrentDec27.endDate, '2027-01-25');
+  assert.equal(beCurrentDec27.displayLabel, '26/12 – 25/01');
+
+  const creditCurrentDec27 = getDashboardBillingCycleRange('2026-12', 20, 19, dec27);
+  assert.equal(creditCurrentDec27.startDate, '2026-12-20');
+  assert.equal(creditCurrentDec27.endDate, '2027-01-19');
+  assert.equal(creditCurrentDec27.displayLabel, '20/12 – 19/01');
+  assert.equal(
+    creditStatementStatus(creditCurrentDec27.displayLabel, creditCurrentDec27.endDate, dec27),
+    'Còn 23 ngày chốt'
+  );
+
+  // Dec 15 viewing current month 2026-12 -> stays in 26/11–25/12 & 20/11–19/12
+  const beCurrentDec15 = getDashboardBillingCycleRange('2026-12', 26, 25, dec15);
+  assert.equal(beCurrentDec15.startDate, '2026-11-26');
+  assert.equal(beCurrentDec15.endDate, '2026-12-25');
+  assert.equal(beCurrentDec15.displayLabel, '26/11 – 25/12');
+
+  const creditCurrentDec15 = getDashboardBillingCycleRange('2026-12', 20, 19, dec15);
+  assert.equal(creditCurrentDec15.startDate, '2026-11-20');
+  assert.equal(creditCurrentDec15.endDate, '2026-12-19');
+  assert.equal(creditCurrentDec15.displayLabel, '20/11 – 19/12');
+
+  // 2) Dec 27 viewing past month 2026-11 -> stays fixed to 26/10–25/11 & 20/10–19/11
+  const bePastNov = getDashboardBillingCycleRange('2026-11', 26, 25, dec27);
+  assert.equal(bePastNov.startDate, '2026-10-26');
+  assert.equal(bePastNov.endDate, '2026-11-25');
+  assert.equal(bePastNov.displayLabel, '26/10 – 25/11');
+
+  const creditPastNov = getDashboardBillingCycleRange('2026-11', 20, 19, dec27);
+  assert.equal(creditPastNov.startDate, '2026-10-20');
+  assert.equal(creditPastNov.endDate, '2026-11-19');
+  assert.equal(creditPastNov.displayLabel, '20/10 – 19/11');
+  assert.equal(
+    creditStatementStatus(creditPastNov.displayLabel, creditPastNov.endDate, dec27),
+    null
+  );
+
+  // 3) Full records scan across calendar months & year boundary, excluding transfers, matches Check tiền 100%
+  const allRecords: TransactionRecord[] = [
+    // Closed cycles (must NOT be counted when viewing active Dec 27 cycle)
+    mkTx({ id: 'cr-nov', isoDate: '2026-11-10', monthKey: '2026-11', amount: 400000, credit: 400000 }),
+    mkTx({ id: 'be-nov', isoDate: '2026-11-02', monthKey: '2026-11', amount: 180000, beCorp: 180000 }),
+    mkTx({ id: 'cr-dec-early', isoDate: '2026-12-18', monthKey: '2026-12', amount: 600000, credit: 600000 }),
+    mkTx({ id: 'be-dec-early', isoDate: '2026-12-25', monthKey: '2026-12', amount: 220000, beCorp: 220000 }),
+    // Active open Credit (20/12/2026–19/01/2027) & BE Corp (26/12/2026–25/01/2027), spanning Dec 2026 + Jan 2027
+    mkTx({ id: 'cr-dec-22', isoDate: '2026-12-22', monthKey: '2026-12', amount: 850000, credit: 850000 }),
+    mkTx({ id: 'cr-jan-04', isoDate: '2027-01-04', monthKey: '2027-01', amount: 350000, credit: 350000 }),
+    mkTx({ id: 'be-dec-26', isoDate: '2026-12-26', monthKey: '2026-12', amount: 150000, beCorp: 150000 }),
+    mkTx({ id: 'be-jan-05', isoDate: '2027-01-05', monthKey: '2027-01', amount: 250000, beCorp: 250000 }),
+    // Budget transfer inside active cycle (must be excluded from both Credit & BE Corp)
+    mkTx({
+      id: 'tr-dec-27',
+      isoDate: '2026-12-27',
+      monthKey: '2026-12',
+      purchaseItem: '[Transfer] Chuyển quỹ Du lịch',
+      amount: 500000,
+      credit: 500000,
+      beCorp: 500000,
+    }),
+  ];
+
+  const dashboardCurrent = computeDashboardBillingCycles(allRecords, {
+    selectedMonths: ['2026-12'],
+    isAllMonthsSelected: false,
+    fallbackMonth: '2026-12',
+    beCorpStartDay: 26,
+    beCorpEndDay: 25,
+    creditStartDay: 20,
+    creditEndDay: 19,
+    referenceDate: dec27,
+  });
+
+  // Check tiền active realtime Credit cycle on Dec 27 (both with realtimeMonth 2026-12 and 2027-01)
+  const checkTienCreditRange = getRealtimeBillingCycleRange('2026-12', 20, 19, dec27);
+  const checkTienTotals = calculateReconcileCycleLedgerTotals(
+    allRecords,
+    checkTienCreditRange.startDate,
+    checkTienCreditRange.endDate
+  );
+
+  assert.equal(dashboardCurrent.beRange.startDate, '2026-12-26');
+  assert.equal(dashboardCurrent.beRange.endDate, '2027-01-25');
+  assert.equal(dashboardCurrent.beRange.displayLabel, '26/12 – 25/01');
+  assert.equal(dashboardCurrent.beCorpCycleTotal, 400000);
+  assert.equal(dashboardCurrent.beCorpCount, 2);
+
+  assert.equal(dashboardCurrent.creditRange.startDate, checkTienCreditRange.startDate);
+  assert.equal(dashboardCurrent.creditRange.endDate, checkTienCreditRange.endDate);
+  assert.equal(dashboardCurrent.creditRange.displayLabel, '20/12 – 19/01');
+  assert.equal(dashboardCurrent.creditCycleTotal, 1200000);
+  assert.equal(dashboardCurrent.creditCount, 2);
+  assert.equal(dashboardCurrent.creditCycleTotal, checkTienTotals.cycleCredit);
+  assert.equal(dashboardCurrent.creditCount, checkTienTotals.creditCount);
+
+  // Past month selection (2026-11) on Dec 27 stays locked to 2026-10-26..2026-11-25 & 2026-10-20..2026-11-19
+  const dashboardPast = computeDashboardBillingCycles(allRecords, {
+    selectedMonths: ['2026-11'],
+    isAllMonthsSelected: false,
+    fallbackMonth: '2026-12',
+    beCorpStartDay: 26,
+    beCorpEndDay: 25,
+    creditStartDay: 20,
+    creditEndDay: 19,
+    referenceDate: dec27,
+  });
+  assert.equal(dashboardPast.beRange.displayLabel, '26/10 – 25/11');
+  assert.equal(dashboardPast.beCorpCycleTotal, 180000);
+  assert.equal(dashboardPast.beCorpCount, 1);
+  assert.equal(dashboardPast.creditRange.displayLabel, '20/10 – 19/11');
+  assert.equal(dashboardPast.creditCycleTotal, 400000);
+  assert.equal(dashboardPast.creditCount, 1);
 });
