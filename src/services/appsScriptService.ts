@@ -1,6 +1,6 @@
 import { BudgetTransferRecord, CheckTienSheetData, SheetTabType, TransactionRecord } from '../types/finance';
 import { parseDateString } from '../utils/csvParser';
-import { RowSignature, generateTxId, generateLegacyTxId } from '../utils/syncStateUtils';
+import { RowSignature, generateLegacyTxId } from '../utils/syncStateUtils';
 import { SpreadsheetMetadata } from './googleSheetsService';
 
 export const STORAGE_KEY_WEB_APP_URL = 'heomeo_apps_script_url_v1';
@@ -56,16 +56,20 @@ export function getStoredWebAppUrl(): string {
   return '';
 }
 
-export function saveStoredWebAppUrl(url: string) {
+export function saveStoredWebAppUrl(url: string): boolean {
   try {
     const clean = url.trim();
-    if (clean) {
-      localStorage.setItem(STORAGE_KEY_WEB_APP_URL, clean);
-    } else {
+    if (!clean) {
       localStorage.removeItem(STORAGE_KEY_WEB_APP_URL);
+      return true;
     }
+    if (!isAppsScriptUrl(clean)) {
+      return false;
+    }
+    localStorage.setItem(STORAGE_KEY_WEB_APP_URL, clean);
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -99,8 +103,13 @@ export function saveStoredWebAppKey(key: string) {
  */
 const APPS_SCRIPT_TIMEOUT_MS = 25000;
 
-async function callAppsScriptApi(webAppUrl: string, payload: any): Promise<any> {
-  const cleanUrl = webAppUrl.trim();
+async function callAppsScriptApi(webAppUrl: string, payload: Record<string, unknown>): Promise<any> {
+  const cleanUrl = (webAppUrl || '').trim();
+  if (!isAppsScriptUrl(cleanUrl)) {
+    throw new Error(
+      'URL Google Apps Script không hợp lệ. Chỉ chấp nhận đường dẫn dạng https://script.google.com/macros/s/.../exec.'
+    );
+  }
   const storedKey = getStoredWebAppKey();
   if (storedKey && !payload.apiKey) {
     payload.apiKey = storedKey;
@@ -152,10 +161,6 @@ export interface AppsScriptSyncResult {
   income: TransactionRecord[];
   budgetTransfers: BudgetTransferRecord[];
   checkTien?: CheckTienSheetData | null;
-}
-
-export async function appsScriptPing(webAppUrl: string, apiKey?: string): Promise<{ success: boolean; title?: string }> {
-  return await callAppsScriptApi(webAppUrl, { action: 'ping', apiKey });
 }
 
 export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Promise<AppsScriptSyncResult> {

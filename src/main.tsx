@@ -27,7 +27,23 @@ class RootErrorBoundary extends Component<Props, State> {
   }
 
   public handleReset = () => {
-    localStorage.removeItem('heomeo_cached_sheet_records_v1');
+    const cacheKeys = [
+      'heomeo_cached_sheet_records_v1',
+      'heomeo_cached_sheet_meta_v1',
+      'heomeo_cached_check_tien_v1',
+      'heomeo_cached_budget_transfers_v1',
+      'heomeo_last_synced_at_v1',
+      'heomeo_local_new_rows_v1',
+      'heomeo_pending_operations_v1',
+      'hm_cache_version',
+      'heomeo_check_tien_sheet_sig_v1',
+      'heomeo_reconcile_ui_state_v1',
+    ];
+    try {
+      cacheKeys.forEach((key) => localStorage.removeItem(key));
+    } catch {
+      // ignore storage errors
+    }
     window.location.reload();
   };
 

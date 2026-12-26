@@ -46,19 +46,6 @@ export interface CheckTienSheetData {
   }[];
 }
 
-export interface BillingCycleConfig {
-  beCorpCycleType: 'monthly' | 'custom_day' | 'custom_range';
-  beCorpStartDay: number; // e.g., 1 or 26
-  beCorpStartDate: string; // YYYY-MM-DD
-  beCorpEndDate: string; // YYYY-MM-DD
-  beCorpBudget: number;
-  creditCycleType: 'statement_day' | 'monthly' | 'custom_range';
-  creditStatementDay: number; // e.g., 15 or 20 or 25
-  creditStartDate: string; // YYYY-MM-DD
-  creditEndDate: string; // YYYY-MM-DD
-  creditLimit: number;
-}
-
 export interface RealWorldAccount {
   id: string;
   name: string;
@@ -106,19 +93,3 @@ export const INCOME_CATEGORIES = [
   'Lương Mèo',
   'Khác',
 ] as const;
-
-export const CATEGORY_COLORS: Record<string, string> = {
-  'Ăn uống': '#0D9488',         // Teal 600
-  'Tiết kiệm': '#2563EB',       // Blue 600
-  'Thuê nhà': '#4F46E5',        // Indigo 600
-  'Quà tặng/Cưới hỏi': '#E11D48', // Rose 600
-  'Giải trí Heo': '#F43F5E',    // Rose 500 (Heo)
-  'Giải trí Mèo': '#8B5CF6',    // Violet 500 (Mèo Xiêm)
-  'Hóa/Mỹ phẩm': '#DB2777',     // Pink 600
-  'Thú cưng': '#EA580C',        // Orange 600
-  'Shopping': '#0284C7',        // Sky 600
-  'Điện thoại/Xăng xe': '#475569', // Slate 600
-  'Du lịch': '#059669',         // Emerald 600
-  'Sức khỏe': '#16A34A',        // Green 600
-  'Khác': '#64748B',            // Slate 500
-};

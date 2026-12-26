@@ -114,7 +114,7 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
             type="button"
             onClick={() => setIsPickerOpen((open) => !open)}
             aria-expanded={isPickerOpen}
-            className="min-h-[32px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[40px] sm:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
             aria-label="Chọn danh mục định mức ngày"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" /> Chọn mục ({tracked.length}) <ChevronDown className={`w-3 h-3 transition-transform ${isPickerOpen ? 'rotate-180' : ''}`} />
@@ -123,7 +123,7 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
             <div className="absolute right-0 top-full z-20 mt-1 w-56 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-lg">
               {allCategories.map((item) => {
                 const checked = selected.includes(item.category);
-                return <button key={item.category} type="button" onClick={() => toggle(item.category)} className="w-full min-h-[32px] px-2 py-1 text-left text-xs rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                return <button key={item.category} type="button" onClick={() => toggle(item.category)} className="w-full min-h-[40px] sm:min-h-[32px] px-2 py-1 text-left text-xs rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                   <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${checked ? 'bg-teal-600 border-teal-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>{checked && <Check className="w-3 h-3" />}</span>
                   <span className="truncate">{item.category}</span>
                 </button>;
@@ -143,8 +143,8 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
             const isOver = item.remaining <= 0;
             return <button key={item.category} type="button" onClick={() => onSelectCategory?.(item.category)} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-left cursor-pointer hover:border-teal-400 dark:hover:border-teal-500">
               <span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200">{item.category}</span>
-              <span className={`block truncate text-sm font-bold font-mono-tabular ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-teal-700 dark:text-teal-300'}`}>{isOver ? 'Vượt mức' : `${money(allowance)}/ngày`}</span>
-              <span className={`block truncate text-[10px] font-mono-tabular ${isOver ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{isOver ? `Âm ${money(Math.abs(item.remaining))}` : `Còn ${money(item.remaining)}`}</span>
+              <span className={`block truncate whitespace-nowrap text-sm font-bold font-mono-tabular ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-teal-700 dark:text-teal-300'}`}>{isOver ? 'Vượt mức' : `${money(allowance)}/ngày`}</span>
+              <span className={`block truncate whitespace-nowrap text-[10px] font-mono-tabular ${isOver ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{isOver ? `Âm ${money(Math.abs(item.remaining))}` : `Còn ${money(item.remaining)}`}</span>
             </button>;
           })}
         </div>

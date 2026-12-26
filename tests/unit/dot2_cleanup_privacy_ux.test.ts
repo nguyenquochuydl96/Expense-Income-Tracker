@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import ReactDOMServer from 'react-dom/server';
+
+import { matchesLedgerSearch } from '../../src/utils/ledgerFilters';
+import { CashflowSegmentedBar } from '../../src/components/CashflowSegmentedBar';
+import { setPrivacyMode } from '../../src/utils/privacyService';
+import { monthResults } from '../../src/utils/monthFilter';
+import { computeEffectiveMoneyValue } from '../../src/utils/mathExpression';
+import {
+  appsScriptSyncAll,
+  saveStoredWebAppUrl,
+  STORAGE_KEY_WEB_APP_URL,
+} from '../../src/services/appsScriptService';
+import { validateTransactionAmount } from '../../src/components/AddTransactionModal';
+
+test('Dot 2 Privacy: matchesLedgerSearch hides numeric amount in Privacy Mode, and CashflowSegmentedBar hides amounts in aria-label', () => {
+  const sample = {
+    purchaseDate: '12/27/2026',
+    category: 'Ăn uống',
+    purchaseItem: 'Cơm tấm Sài Gòn',
+    note: 'Ăn trưa',
+    amount: 45000,
+  };
+
+  // Private mode ON: searching the amount must NOT match, while text search still matches
+  assert.equal(matchesLedgerSearch(sample, '45000', true), false);
+  assert.equal(matchesLedgerSearch(sample, 'Cơm tấm', true), true);
+  assert.equal(matchesLedgerSearch(sample, '12/27', true), true);
+
+  // Private mode OFF: amount search works normally
+  assert.equal(matchesLedgerSearch(sample, '45000', false), true);
+
+  // CashflowSegmentedBar aria-label must not leak VND digits when Privacy Mode is ON
+  try {
+    setPrivacyMode(true);
+    const maskedHtml = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(CashflowSegmentedBar, {
+        income: 50000000,
+        livingExpense: 12500000,
+        savings: 20000000,
+        beCorp: 0,
+        credit: 0,
+        netBalance: 17500000,
+        totalExpense: 32500000,
+      })
+    );
+    assert.equal(maskedHtml.includes('đã ẩn số tiền'), true);
+    assert.equal(maskedHtml.includes('12,500,000'), false);
+    assert.equal(maskedHtml.includes('12.500.000'), false);
+    assert.equal(maskedHtml.includes('20,000,000'), false);
+    assert.equal(maskedHtml.includes('20.000.000'), false);
+
+    setPrivacyMode(false);
+    const visibleHtml = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(CashflowSegmentedBar, {
+        income: 50000000,
+        livingExpense: 12500000,
+        savings: 20000000,
+        beCorp: 0,
+        credit: 0,
+        netBalance: 17500000,
+        totalExpense: 32500000,
+      })
+    );
+    assert.equal(visibleHtml.includes('đã ẩn số tiền'), false);
+    assert.match(visibleHtml, /12[.,]500[.,]000 đồng/);
+  } finally {
+    setPrivacyMode(false);
+  }
+
+  // Static verification of remaining 2 Privacy Mode fixes + AppGate isolation
+  const root = process.cwd();
+  const calcSrc = fs.readFileSync(path.join(root, 'src/components/MoneyCalculatorInput.tsx'), 'utf8');
+  assert.match(calcSrc, /if \(isPrivate\)\s*\{\s*setCalcAutoThousands\(autoThousands\);\s*setCalcExpr\(''\);/);
+
+  const addModalSrc = fs.readFileSync(path.join(root, 'src/components/AddTransactionModal.tsx'), 'utf8');
+  assert.equal(addModalSrc.includes('usePrivacyMode()'), true);
+  assert.equal(addModalSrc.includes("'~•••••• ₫'"), true);
+
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  assert.equal(appSrc.includes('function AuthenticatedApp('), true);
+  assert.equal(appSrc.includes('return <AuthenticatedApp'), true);
+});
+
+test('Dot 2 Utils: monthFilter supports short year queries ("26", "20") and mathExpression parses accented units with x1k OFF', () => {
+  const months = ['2026-12', '2026-11', '2025-12', '2025-08'];
+
+  // Short 2-digit year searches must not be eaten by 1-12 month regex
+  assert.deepEqual(monthResults(months, '26'), ['2026-12', '2026-11']);
+  assert.deepEqual(monthResults(months, '20'), ['2026-12', '2026-11', '2025-12', '2025-08']);
+  assert.deepEqual(monthResults(months, '25'), ['2025-12', '2025-08']);
+  // Valid month queries 1..12 still match month numbers accurately
+  assert.deepEqual(monthResults(months, '12'), ['2026-12', '2025-12']);
+  assert.deepEqual(monthResults(months, 't11'), ['2026-11']);
+
+  // Accented Vietnamese money units with autoThousands (x1k) OFF
+  assert.equal(computeEffectiveMoneyValue('1.5 triệu', false)?.num, 1500000);
+  assert.equal(computeEffectiveMoneyValue('1,5 triệu', false)?.num, 1500000);
+  assert.equal(computeEffectiveMoneyValue('2 triệu', false)?.num, 2000000);
+  assert.equal(computeEffectiveMoneyValue('50 nghìn', false)?.num, 50000);
+  assert.equal(computeEffectiveMoneyValue('50 ngàn', false)?.num, 50000);
+  assert.equal(computeEffectiveMoneyValue('2,5 nghìn', false)?.num, 2500);
+  assert.equal(computeEffectiveMoneyValue('50 nghìn + 1,5 triệu', false)?.num, 1550000);
+});
+
+test('Dot 2 Security: appsScriptService rejects untrusted URLs in saveStoredWebAppUrl and callAppsScriptApi without invoking fetch', async () => {
+  const store = new Map<string, string>();
+  const prevStorage = (globalThis as any).localStorage;
+  const prevFetch = (globalThis as any).fetch;
+  let fetchCalled = false;
+
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => store.set(k, String(v)),
+    removeItem: (k: string) => store.delete(k),
+  };
+  (globalThis as any).fetch = async () => {
+    fetchCalled = true;
+    throw new Error('fetch should never be called for invalid Apps Script URL');
+  };
+
+  try {
+    // Reject non-Apps-Script URLs and insecure HTTP URLs
+    assert.equal(saveStoredWebAppUrl('https://evil.example.com/macros/s/abc/exec'), false);
+    assert.equal(store.has(STORAGE_KEY_WEB_APP_URL), false);
+
+    assert.equal(saveStoredWebAppUrl('http://script.google.com/macros/s/abc/exec'), false);
+    assert.equal(store.has(STORAGE_KEY_WEB_APP_URL), false);
+
+    // Valid HTTPS script.google.com Web App URL is accepted
+    const validUrl = 'https://script.google.com/macros/s/AKfycbTestOnlyValidUrl123/exec';
+    assert.equal(saveStoredWebAppUrl(validUrl), true);
+    assert.equal(store.get(STORAGE_KEY_WEB_APP_URL), validUrl);
+
+    // callAppsScriptApi must reject untrusted URL before fetch() is ever touched
+    await assert.rejects(
+      () => appsScriptSyncAll('https://evil.example.com/steal', 'secret-key-should-never-leave'),
+      /URL Google Apps Script không hợp lệ/
+    );
+    assert.equal(fetchCalled, false);
+  } finally {
+    (globalThis as any).localStorage = prevStorage;
+    (globalThis as any).fetch = prevFetch;
+  }
+});
+
+test('Dot 2 Validation: zero-amount (0 ₫) transactions are rejected while positive and negative refund amounts pass', () => {
+  assert.ok(validateTransactionAmount(0));
+  assert.ok(validateTransactionAmount(Number.NaN));
+  assert.equal(validateTransactionAmount(50000), null);
+  assert.equal(validateTransactionAmount(-50000), null);
+});

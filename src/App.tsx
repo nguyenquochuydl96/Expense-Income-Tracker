@@ -26,14 +26,13 @@ import { MultiCategoryPickerDropdown } from './components/MultiCategoryPickerDro
 import { countCategories } from './utils/categoryFilter';
 import { KinloCashflowCard } from './components/KinloCashflowCard';
 import { KinloBankAccountsCard } from './components/KinloBankAccountsCard';
+import { ViewErrorBoundary } from './components/ViewErrorBoundary';
 import {
   animateCardsEntrance,
   animateIconBounce,
   useKinloInteractions,
-  triggerFloatUp,
 } from './utils/kinloAnimations';
 import { motion, AnimatePresence } from 'motion/react';
-import type { User } from 'firebase/auth';
 import {
   BudgetTransferRecord,
   CheckTienSheetData,
@@ -103,7 +102,6 @@ import {
   SAVED_CATEGORY_PERCENTAGES_KEY,
   SAVED_ROLLOVER_MODE_KEY,
   type RolloverMode,
-  type MultiMonthRolloverResult,
 } from './utils/budgetUtils';
 
 const EMPTY_CATEGORIES_ARRAY: string[] = [];
@@ -147,7 +145,6 @@ type ActiveTab = 'dashboard' | 'ledger' | 'reconcile' | 'sync';
 
 const LOCAL_NEW_ROWS_KEY = 'heomeo_local_new_rows_v1';
 const SAVED_SHEET_URL_KEY = 'heomeo_spreadsheet_url_v1';
-const SAVED_BASE_INCOME_KEY = 'heomeo_base_income_v1';
 const SAVED_SHEET_RECORDS_KEY = 'heomeo_cached_sheet_records_v1';
 const SAVED_SHEET_META_KEY = 'heomeo_cached_sheet_meta_v1';
 const SAVED_CHECK_TIEN_KEY = 'heomeo_cached_check_tien_v1';
@@ -169,6 +166,21 @@ const CACHE_SCHEMA_VERSION = 'hm_cache_v2';
 const CACHE_VERSION_KEY = 'hm_cache_version';
 
 export default function App() {
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && import.meta.env.DEV && new URLSearchParams(window.location.search).get('unlocked') === 'true') {
+      return true;
+    }
+    return isDeviceUnlocked();
+  });
+
+  if (!isUnlocked) {
+    return <AppLockScreen onUnlock={() => setIsUnlocked(true)} />;
+  }
+
+  return <AuthenticatedApp onLock={() => setIsUnlocked(false)} />;
+}
+
+function AuthenticatedApp({ onLock }: { onLock: () => void }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => (typeof window !== 'undefined' && (window as any).__initialTab) || 'dashboard');
   const [attachedRecords, setAttachedRecords] = useState<TransactionRecord[]>([]);
 
@@ -248,14 +260,13 @@ export default function App() {
   });
 
   const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(true);
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && import.meta.env.DEV && new URLSearchParams(window.location.search).get('unlocked') === 'true') {
-      return true;
-    }
-    return isDeviceUnlocked();
-  });
-  const isUnlockedRef = useRef<boolean>(isUnlocked);
-  isUnlockedRef.current = isUnlocked;
+  const isUnlockedRef = useRef<boolean>(true);
+  useEffect(() => {
+    isUnlockedRef.current = true;
+    return () => {
+      isUnlockedRef.current = false;
+    };
+  }, []);
   const [selectedMonths, setSelectedMonths] = useState<string[]>(() => {
     const now = new Date();
     return [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`];
@@ -264,10 +275,10 @@ export default function App() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   // Cycle start/end day configuration for BE Corp and Credit
-  const [beCorpStartDay, setBeCorpStartDay] = useState<number>(26);
-  const [beCorpEndDay, setBeCorpEndDay] = useState<number>(25);
-  const [creditStartDay, setCreditStartDay] = useState<number>(20);
-  const [creditEndDay, setCreditEndDay] = useState<number>(19);
+  const beCorpStartDay = 26;
+  const beCorpEndDay = 25;
+  const creditStartDay = 20;
+  const creditEndDay = 19;
 
   // Privacy mode (Masking/Unmasking financial numbers)
   const { isPrivate, togglePrivacy } = usePrivacyMode();
@@ -387,10 +398,8 @@ export default function App() {
     isInstallModalOpen,
   ]);
 
-  // Google Auth & Sheets state (token kept strictly in memory)
-  const [user, setUser] = useState<User | null>(null);
+  // Google Sheets sync state (OAuth token kept strictly in RAM if present)
   const [accessToken, setAccessToken] = useState<string | null>(() => getStoredAccessToken());
-  const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
   const [spreadsheetInput, setSpreadsheetInput] = useState<string>(() => {
     const saved = localStorage.getItem(SAVED_SHEET_URL_KEY);
     if (saved && isAppsScriptUrl(saved)) return saved;
@@ -427,15 +436,6 @@ export default function App() {
   });
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => {
     return localStorage.getItem(SAVED_LAST_SYNCED_KEY) || null;
-  });
-
-  const [monthlyBaseIncome, setMonthlyBaseIncome] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(SAVED_BASE_INCOME_KEY);
-      return saved ? Number(saved) : 30000000;
-    } catch {
-      return 30000000;
-    }
   });
 
   // Reference hooks to prevent stale closures and concurrent sync calls
@@ -480,14 +480,6 @@ export default function App() {
       }
     }
   }, [budgetTransfers, sheetRecords]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SAVED_BASE_INCOME_KEY, String(monthlyBaseIncome));
-    } catch {
-      // ignore
-    }
-  }, [monthlyBaseIncome]);
 
   useEffect(() => {
     if (sheetRecords === null) return;
@@ -645,61 +637,20 @@ export default function App() {
     };
   }, []);
 
-  // Auto-sync on load for Web App API (works without any Google login, strictly ONLY when app is unlocked)
+  // Auto-sync on mount for Web App API (AuthenticatedApp only mounts when unlocked)
   useEffect(() => {
-    if (!isUnlocked) return;
-    // If user already has an OAuth token in RAM, let Firebase Auth effect handle the sync
-    const storedToken = getStoredAccessToken();
-    if (storedToken) {
-      return;
-    }
     const targetUrl = spreadsheetInput || getStoredWebAppUrl();
     if (targetUrl && isAppsScriptUrl(targetUrl)) {
       handleConnectAndSyncSheet(targetUrl, '', true).catch((err) => {
         console.warn('Initial background Web App sync:', err);
       });
     }
-  }, [isUnlocked]);
-
-  // Initialize Firebase Auth listener with auto-sync on load (strictly ONLY when unlocked and RAM OAuth token exists)
-  useEffect(() => {
-    if (!isUnlocked) return;
-    const storedToken = getStoredAccessToken();
-    if (!storedToken) return;
-
-    let unsubscribe: (() => void) | undefined;
-    let mounted = true;
-
-    import('./services/firebaseAuth').then(({ initAuth }) => {
-      if (!mounted) return;
-      unsubscribe = initAuth(
-        (loggedInUser, token) => {
-          setUser(loggedInUser);
-          setAccessToken(token);
-          const targetUrl = localStorage.getItem(SAVED_SHEET_URL_KEY) || getStoredWebAppUrl();
-          if (targetUrl && isUnlockedRef.current) {
-            handleConnectAndSyncSheet(targetUrl, token);
-          }
-        },
-        (maybeUser) => {
-          setUser(maybeUser);
-          setAccessToken(null);
-        }
-      );
-    }).catch(console.error);
-
-    return () => {
-      mounted = false;
-      if (unsubscribe) unsubscribe();
-    };
-  }, [isUnlocked]);
+  }, []);
 
   const lastActivityTsRef = useRef<number>(Date.now());
 
   // Idle auto-lock: automatically lock app after 15 minutes of inactivity (including after mobile/OS sleep via visibilitychange & focus)
   useEffect(() => {
-    if (!isUnlocked) return;
-
     const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
     let timeoutId: number;
     lastActivityTsRef.current = Date.now();
@@ -713,7 +664,7 @@ export default function App() {
       isUnlockedRef.current = false;
       lockDevice();
       setAccessToken(null);
-      setIsUnlocked(false);
+      onLock();
     };
 
     const resetTimer = () => {
@@ -777,7 +728,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleResumeCheck);
       window.removeEventListener('focus', handleResumeCheck);
     };
-  }, [isUnlocked]);
+  }, [onLock]);
 
   // Pending unsynced local records
   const pendingLocalRecords = useMemo(
@@ -837,8 +788,6 @@ export default function App() {
       setSelectedCategories([cat]);
     }
   }, []);
-
-  const setSelectedCategory = handleSelectCategory;
 
   const handleToggleCategory = useCallback(
     (cat: string) => {
@@ -1008,7 +957,6 @@ export default function App() {
   }, [
     periodRecords,
     allRecords,
-    monthlyBaseIncome,
     selectedMonths,
     isAllMonthsSelected,
     defaultLatestMonth,
@@ -1143,37 +1091,6 @@ export default function App() {
     memoizedRolloverResult,
   ]);
 
-  // Google Sign-In handler
-  const handleGoogleLogin = async () => {
-    setIsLoggingIn(true);
-    setSyncError(null);
-    try {
-      const { googleSignIn } = await import('./services/firebaseAuth');
-      const result = await googleSignIn();
-      if (result) {
-        setUser(result.user);
-        setAccessToken(result.accessToken);
-        showToast('success', `Đã đăng nhập Google (${result.user.email})`);
-        if (spreadsheetInput.trim()) {
-          await handleConnectAndSyncSheet(spreadsheetInput, result.accessToken);
-        }
-      }
-    } catch (err: any) {
-      setSyncError(err?.message || 'Đăng nhập Google thất bại.');
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  const handleGoogleLogout = async () => {
-    const { logout } = await import('./services/firebaseAuth');
-    await logout();
-    setUser(null);
-    setAccessToken(null);
-    setSheetMeta(null);
-    showToast('warning', 'Đã ngắt phiên đăng nhập Google.');
-  };
-
   // Connect & Sync with Google Sheet (with auto-push of offline/pending transactions and transfers)
   const handleConnectAndSyncSheetRef = useRef<((customUrlOrId?: string, overrideToken?: string, silent?: boolean) => Promise<void>) | null>(null);
 
@@ -1198,27 +1115,15 @@ export default function App() {
 
     const targetInput = (customUrlOrId ?? spreadsheetInput).trim();
     if (!targetInput) {
-      setSyncError('Vui lòng dán đường link hoặc ID file Google Sheet của bạn.');
+      setSyncError('Vui lòng dán Google Apps Script Web App URL vào tab "Đồng bộ".');
       return;
     }
 
     const isAppsScript = isAppsScriptUrl(targetInput);
-    let token = overrideToken || accessToken || getStoredAccessToken() || '';
+    const token = overrideToken || accessToken || getStoredAccessToken() || '';
     if (!token && !isAppsScript) {
-      try {
-        setIsLoggingIn(true);
-        const { googleSignIn } = await import('./services/firebaseAuth');
-        const loginRes = await googleSignIn();
-        if (!loginRes) return;
-        setUser(loginRes.user);
-        setAccessToken(loginRes.accessToken);
-        token = loginRes.accessToken;
-      } catch (err: any) {
-        setSyncError(err?.message || 'Vui lòng đăng nhập Google trước khi đồng bộ.');
-        return;
-      } finally {
-        setIsLoggingIn(false);
-      }
+      setSyncError('URL không hợp lệ. Vui lòng dùng Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec) trong tab "Đồng bộ".');
+      return;
     }
 
     isSyncingRef.current = true;
@@ -1242,14 +1147,6 @@ export default function App() {
         preloadedCheckTien = fullData.checkTien || null;
       } else {
         meta = await fetchSpreadsheetMetadata(targetInput, currentToken);
-        const savedIncomeTab = localStorage.getItem('heomeo_custom_income_tab_v1');
-        if (savedIncomeTab && meta.sheetNames.includes(savedIncomeTab)) {
-          meta.incomeTab = savedIncomeTab;
-        }
-        const savedExpensesTab = localStorage.getItem('heomeo_custom_expenses_tab_v1');
-        if (savedExpensesTab && meta.sheetNames.includes(savedExpensesTab)) {
-          meta.expensesTab = savedExpensesTab;
-        }
       }
 
       setSheetMeta(meta);
@@ -1617,49 +1514,21 @@ export default function App() {
     };
 
     try {
-      let activeToken = token;
-      try {
-        const res = await executeSync(activeToken);
-        if (res.pushedCount > 0) {
-          showToast(
-            'success',
-            `✓ Đã tự động đồng bộ ${res.pushedCount} giao dịch chờ lên Google Sheet!`
-          );
-        } else if (!silent) {
-          showToast(
-            'success',
-            isAppsScript
-              ? `✓ Đã kết nối Web App API: ${res.expensesCount} chi tiêu, ${res.incomeCount} thu nhập (Không cần đăng nhập Google)!`
-              : `Đã đồng bộ "${res.meta.title}": ${res.expensesCount} dòng Expenses, ${res.incomeCount} dòng Income${
-                  res.checkTienTab ? ' & Check tiền' : ''
-                }`
-          );
-        }
-      } catch (innerErr: any) {
-        if (
-          innerErr?.message &&
-          (innerErr.message.includes('TOKEN_EXPIRED') || innerErr.message.includes('401'))
-        ) {
-          showToast('warning', 'Token Google hết hạn, đang tự động làm mới phiên đăng nhập...');
-          const { googleSignIn } = await import('./services/firebaseAuth');
-          const freshLogin = await googleSignIn();
-          if (!freshLogin) throw new Error('Không thể làm mới token đăng nhập.');
-          setUser(freshLogin.user);
-          setAccessToken(freshLogin.accessToken);
-          activeToken = freshLogin.accessToken;
-
-          const res = await executeSync(activeToken);
-          if (res.pushedCount > 0) {
-            showToast(
-              'success',
-              `✓ Đã tự động đồng bộ ${res.pushedCount} giao dịch chờ lên Google Sheet!`
-            );
-          } else if (!silent) {
-            showToast('success', 'Đã làm mới token và đồng bộ thành công!');
-          }
-        } else {
-          throw innerErr;
-        }
+      const res = await executeSync(token);
+      if (res.pushedCount > 0) {
+        showToast(
+          'success',
+          `✓ Đã tự động đồng bộ ${res.pushedCount} giao dịch chờ lên Google Sheet!`
+        );
+      } else if (!silent) {
+        showToast(
+          'success',
+          isAppsScript
+            ? `✓ Đã kết nối Web App API: ${res.expensesCount} chi tiêu, ${res.incomeCount} thu nhập (Không cần đăng nhập Google)!`
+            : `Đã đồng bộ "${res.meta.title}": ${res.expensesCount} dòng Expenses, ${res.incomeCount} dòng Income${
+                res.checkTienTab ? ' & Check tiền' : ''
+              }`
+        );
       }
     } catch (err: any) {
       const errMsg = err?.message || 'Không thể đồng bộ dữ liệu từ Google Sheet.';
@@ -2103,7 +1972,6 @@ export default function App() {
     // Capture ONLY the deleted record presence per list for targeted functional rollback
     const originalSheetRecord = (sheetRecordsRef.current || []).find((r) => r.id === target.id);
     const originalLocalRecord = (localNewRecordsRef.current || []).find((r) => r.id === target.id);
-    const originalAttachedRecord = attachedRecords.find((r) => r.id === target.id);
 
     setIsDeleting(true);
     try {
@@ -2275,11 +2143,6 @@ export default function App() {
     setDeletingTransaction(tx);
   }, []);
 
-  const handleOpenTransfer = useCallback(() => {
-    setAddModalPreset({ note: 'TRANSFER_MODE' });
-    setIsAddModalOpen(true);
-  }, []);
-
   const handleOpenAddModalWithPreset = useCallback((preset?: Partial<NewTransactionPayload> | null) => {
     setAddModalPreset(preset ?? null);
     setIsAddModalOpen(true);
@@ -2304,56 +2167,6 @@ export default function App() {
     if (!effectiveSheetId) return;
     await handleConnectAndSyncSheet(effectiveSheetId, effectiveToken || undefined);
   }, [accessToken, sheetMeta, spreadsheetInput, handleConnectAndSyncSheet]);
-
-  const handleSelectIncomeTab = async (tabName: string) => {
-    if (!sheetMeta) return;
-    const token = accessToken || getStoredAccessToken();
-    try {
-      localStorage.setItem('heomeo_custom_income_tab_v1', tabName);
-      const updatedMeta = { ...sheetMeta, incomeTab: tabName };
-      setSheetMeta(updatedMeta);
-      if (token) {
-        setIsSyncing(true);
-        const incomeRows = await fetchTabTransactions(sheetMeta.spreadsheetId, tabName, 'Income', token);
-        setSheetRecords((prev) => {
-          const expenses = (prev || []).filter((r) => r.sheetType === 'Expenses');
-          return [...expenses, ...incomeRows];
-        });
-        showToast('success', `Đã chuyển sang Bảng Thu nhập "${tabName}": tìm thấy ${incomeRows.length} dòng.`);
-      } else {
-        showToast('warning', `Đã chọn Bảng Thu nhập "${tabName}". Vui lòng kết nối Google Sheet để tải dữ liệu.`);
-      }
-    } catch (err: any) {
-      showToast('warning', `Lỗi đọc tab "${tabName}": ${err?.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const handleSelectExpensesTab = async (tabName: string) => {
-    if (!sheetMeta) return;
-    const token = accessToken || getStoredAccessToken();
-    try {
-      localStorage.setItem('heomeo_custom_expenses_tab_v1', tabName);
-      const updatedMeta = { ...sheetMeta, expensesTab: tabName };
-      setSheetMeta(updatedMeta);
-      if (token) {
-        setIsSyncing(true);
-        const expenseRows = await fetchTabTransactions(sheetMeta.spreadsheetId, tabName, 'Expenses', token);
-        setSheetRecords((prev) => {
-          const incomes = (prev || []).filter((r) => r.sheetType === 'Income');
-          return [...expenseRows, ...incomes];
-        });
-        showToast('success', `Đã chuyển sang Bảng Chi tiêu "${tabName}": tìm thấy ${expenseRows.length} dòng.`);
-      } else {
-        showToast('warning', `Đã chọn Bảng Chi tiêu "${tabName}". Vui lòng kết nối Google Sheet để tải dữ liệu.`);
-      }
-    } catch (err: any) {
-      showToast('warning', `Lỗi đọc tab "${tabName}": ${err?.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   // Export CSV (all Income + Expenses rows with UTF-8 BOM & Note header)
   const handleExportCsv = () => {
@@ -2386,13 +2199,8 @@ export default function App() {
     // Wipes RAM OAuth token & unlock flag while keeping Web App URL + API_SECRET_KEY configured on device
     lockDevice();
     setAccessToken(null);
-    setIsUnlocked(false);
-    showToast('success', 'Đã khóa ứng dụng an toàn');
-  }, [showToast]);
-
-  if (!isUnlocked) {
-    return <AppLockScreen onUnlock={() => setIsUnlocked(true)} />;
-  }
+    onLock();
+  }, [onLock]);
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-[var(--ink)] transition-colors">
@@ -2569,7 +2377,7 @@ export default function App() {
                 <Lock className="w-3.5 h-3.5" />
               </button>
 
-              {/* Kinlo Primary Action Button (Thêm giao dịch) */}
+              {/* Kinlo Primary Action Button (Desktop only; mobile uses Bottom Nav + FAB) */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -2577,12 +2385,11 @@ export default function App() {
                   setAddModalPreset(null);
                   setIsAddModalOpen(true);
                 }}
-                className="magnetic kinlo-btn-primary min-h-[44px] px-3 sm:px-4 py-2 text-xs font-bold hidden md:inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-md active:scale-95 transition-transform"
+                className="magnetic kinlo-btn-primary min-h-[44px] px-4 py-2 text-xs font-bold hidden md:inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-md active:scale-95 transition-transform"
                 aria-label="Thêm giao dịch mới"
               >
                 <Plus className="w-4 h-4" />
-                <span className="hidden sm:inline">Thêm giao dịch</span>
-                <span className="sm:hidden">Thêm</span>
+                <span>Thêm giao dịch</span>
               </button>
             </div>
           </header>
@@ -2629,16 +2436,18 @@ export default function App() {
 
           {/* Kinlo Action Controls Row */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Filter 1: Date Range Multi-Month Picker */}
-            <MultiMonthPickerDropdown
-              availableMonths={availableMonths}
-              selectedMonths={selectedMonths}
-              onChange={(nextMonths) => {
-                userHasManuallySelectedMonthRef.current = true;
-                setSelectedMonths(nextMonths);
-              }}
-              monthRecordCounts={monthRecordCounts}
-            />
+            {/* Filter 1: Date Range Multi-Month Picker (only on tabs that filter by month) */}
+            {(activeTab === 'dashboard' || activeTab === 'ledger') && (
+              <MultiMonthPickerDropdown
+                availableMonths={availableMonths}
+                selectedMonths={selectedMonths}
+                onChange={(nextMonths) => {
+                  userHasManuallySelectedMonthRef.current = true;
+                  setSelectedMonths(nextMonths);
+                }}
+                monthRecordCounts={monthRecordCounts}
+              />
+            )}
 
             {/* Dashboard picker; the ledger has its own income + expense options. */}
             {activeTab === 'dashboard' && (
@@ -2657,7 +2466,7 @@ export default function App() {
                 setAddModalPreset({ note: 'TRANSFER_MODE' });
                 setIsAddModalOpen(true);
               }}
-              className="kinlo-btn-secondary px-3.5 py-2 text-xs flex items-center gap-1.5 cursor-pointer"
+              className="kinlo-btn-secondary min-h-[40px] sm:min-h-[38px] px-3.5 py-2 text-xs flex items-center gap-1.5 cursor-pointer"
               title="Chuyển hạn mức ngân sách giữa 2 danh mục"
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
@@ -2670,7 +2479,7 @@ export default function App() {
                 type="button"
                 onClick={() => handleConnectAndSyncSheet(sheetMeta.spreadsheetId)}
                 disabled={isSyncing}
-                className={`kinlo-btn-secondary px-3 py-2 text-xs flex items-center gap-1.5 cursor-pointer ${
+                className={`kinlo-btn-secondary min-h-[40px] sm:min-h-[38px] px-3 py-2 text-xs flex items-center gap-1.5 cursor-pointer ${
                   syncError
                     ? 'text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60'
                     : 'text-emerald-700 dark:text-emerald-400'
@@ -2684,7 +2493,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* ═══════ SYNC ERROR WARNING BANNER ═══════ */}
+        {/* ═══════ SYNC ERROR WARNING BANNER (Unified single bar) ═══════ */}
         {syncError && (
           <div className="p-3.5 sm:p-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200 flex flex-wrap items-center justify-between gap-3 shadow-xs animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="flex items-center gap-2.5 min-w-0 flex-1 text-xs sm:text-sm font-medium">
@@ -2692,7 +2501,9 @@ export default function App() {
               <div className="min-w-0">
                 <span className="font-bold">Cần đồng bộ:</span> {syncError}
                 <span className="block text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
-                  Thay đổi vẫn được giữ trên máy; bấm Thử lại sau khi mạng/API Key sẵn sàng.
+                  {pendingLocalRecords.length > 0
+                    ? `Còn ${pendingLocalRecords.length} giao dịch lưu tạm trên máy. Bấm Thử lại khi mạng/API Key sẵn sàng.`
+                    : 'Thay đổi vẫn được giữ trên máy; bấm Thử lại sau khi mạng/API Key sẵn sàng.'}
                 </span>
               </div>
             </div>
@@ -2858,6 +2669,7 @@ export default function App() {
                 )}
 
                 {/* ═══════ MỚI: NGÂN SÁCH & CHI TIÊU THEO HẠNG MỤC (Budget · Đã chi · Còn lại) ═══════ */}
+                <ViewErrorBoundary label="bảng ngân sách hạng mục">
                 <Suspense fallback={<TableSkeletonLoader label="Đang tải bảng ngân sách hạng mục..." />}>
                   <CategoryBudgetTable
                     recordsInPeriod={periodRecords}
@@ -2879,8 +2691,10 @@ export default function App() {
                     onPercentagesChange={setCustomPercentages}
                   />
                 </Suspense>
+                </ViewErrorBoundary>
 
                 {/* ═══════ LỊCH CHI TIÊU TRỰC QUAN (CALENDAR HEATMAP VIEW) ═══════ */}
+                <ViewErrorBoundary label="lịch chi tiêu trực quan">
                 <Suspense fallback={<TableSkeletonLoader label="Đang nạp lịch chi tiêu trực quan..." />}>
                   <CalendarHeatmapView
                     records={periodRecords}
@@ -2891,12 +2705,14 @@ export default function App() {
                     isPrivate={isPrivate}
                   />
                 </Suspense>
+                </ViewErrorBoundary>
                 </div>
               )}
 
               {/* VIEW 2: FULL TRANSACTION LEDGER */}
               {activeTab === 'ledger' && (
                 <div key="ledger" className="animate-in fade-in duration-200">
+                  <ViewErrorBoundary label="sổ chi tiết giao dịch">
                   <Suspense fallback={<TableSkeletonLoader label="Đang tải sổ chi tiết giao dịch..." />}>
                     <TransactionLedgerTable
                       allRecords={allRecords}
@@ -2909,17 +2725,20 @@ export default function App() {
                       onEditTransaction={handleEditTransaction}
                       onDeleteTransaction={handleDeleteTransaction}
                       onPushPendingToSheet={handlePushPendingToSheet}
+                      hasGlobalSyncBanner={Boolean(syncError)}
                       isSyncing={isSyncing}
                       periodLabel={selectedMonthsLabel}
                       isPrivate={isPrivate}
                     />
                   </Suspense>
+                  </ViewErrorBoundary>
                 </div>
               )}
 
               {/* VIEW 3: CHECK TIỀN & CHU KỲ BE CORP / CREDIT */}
               {activeTab === 'reconcile' && (
                 <div key="reconcile" className="animate-in fade-in duration-200">
+                  <ViewErrorBoundary label="màn hình Check tiền & đối soát">
                   <Suspense fallback={<ReconcileSkeletonLoader label="Đang nạp màn hình đối soát ví & thẻ..." />}>
                     <ReconcileCheckTienView
                       allRecords={allRecords}
@@ -2936,12 +2755,14 @@ export default function App() {
                       onShowToast={showToast}
                     />
                   </Suspense>
+                  </ViewErrorBoundary>
                 </div>
               )}
 
               {/* VIEW 4: GOOGLE SHEET SYNC PANEL */}
               {activeTab === 'sync' && (
                 <div key="sync" className="animate-in fade-in duration-200">
+                  <ViewErrorBoundary label="bảng đồng bộ Google Sheet">
                   <Suspense fallback={<SheetSyncSkeletonLoader label="Đang nạp bảng đồng bộ Google Sheet..." />}>
                     <SheetSyncPanel
                       spreadsheetInput={spreadsheetInput}
@@ -2959,6 +2780,7 @@ export default function App() {
                       onOpenInstallGuide={() => setIsInstallModalOpen(true)}
                     />
                   </Suspense>
+                  </ViewErrorBoundary>
                 </div>
               )}
             </div>
@@ -3077,8 +2899,8 @@ export default function App() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500 dark:text-slate-400">Số tiền:</span>
-                  <span className="font-mono-tabular font-bold text-rose-700 dark:text-rose-400">
-                    {formatCurrency(deletingTransaction.amount)}
+                  <span className="font-mono-tabular whitespace-nowrap font-bold text-rose-700 dark:text-rose-400">
+                    {isPrivate ? '•••••• ₫' : formatCurrency(deletingTransaction.amount)}
                   </span>
                 </div>
                 {deletingTransaction.rowIndex && (

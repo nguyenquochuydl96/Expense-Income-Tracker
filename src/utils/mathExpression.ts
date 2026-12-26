@@ -52,13 +52,13 @@ export function preprocessExpression(expr: string): string | null {
   // 1. Spoken Vietnamese format: e.g. 1tr5 -> (1.5*1000000), 2tr2 -> (2.2*1000000)
   s = s.replace(/(\d+)\s*(tr|trieu|triệu|m)\s*(\d+)\b/gi, '($1.$3*1000000)');
 
-  // 2. Million (tr, trieu, m) e.g., '1.5tr', '1,5tr', '2tr', '2m'
-  s = s.replace(/(\d+),(\d+)\s*(tr|trieu|m)\b/gi, '($1.$2*1000000)');
-  s = s.replace(/(\d+(?:\.\d+)?)\s*(tr|trieu|m)\b/gi, '($1*1000000)');
+  // 2. Million (tr, trieu, triệu, m) e.g., '1.5tr', '1,5tr', '2 triệu', '2m'
+  s = s.replace(/(\d+),(\d+)\s*(tr|trieu|triệu|m)\b/gi, '($1.$2*1000000)');
+  s = s.replace(/(\d+(?:\.\d+)?)\s*(tr|trieu|triệu|m)\b/gi, '($1*1000000)');
 
-  // 3. Thousand (k, K, nghin, ngan) e.g., '50k', '50.5k', '50,5k'
-  s = s.replace(/(\d+),(\d+)\s*(k|nghin|ngan)\b/gi, '($1.$2*1000)');
-  s = s.replace(/(\d+(?:\.\d+)?)\s*(k|nghin|ngan)\b/gi, '($1*1000)');
+  // 3. Thousand (k, K, nghin, nghìn, ngan, ngàn) e.g., '50k', '50.5k', '50 nghìn', '50 ngàn'
+  s = s.replace(/(\d+),(\d+)\s*(k|nghin|nghìn|ngan|ngàn)\b/gi, '($1.$2*1000)');
+  s = s.replace(/(\d+(?:\.\d+)?)\s*(k|nghin|nghìn|ngan|ngàn)\b/gi, '($1*1000)');
 
   // 4. Remove Vietnamese thousand separator dots (e.g., 100.000 + 50.000 -> 100000 + 50000)
   s = s.replace(/(?<=\d)\.(?=\d{3}(?:\.|\b|[+\-*/()xX×÷:\s]))/g, '');
@@ -149,7 +149,7 @@ export function evaluateMoneyExpression(expr: string, shouldRound: boolean = tru
 
   // Keep true decimal literals intact (48.5 / 48,5); only strip separators
   // when they form a real 3-digit thousands group (1.500.000 / 50,000).
-  if (!isExpression(s)) {
+  if (!isExpression(s) && !hasExplicitUnit(s)) {
     // Preserve the legacy unaccented nghin/ngan import behavior (numeric prefix
     // only). Accented nghìn/ngàn is handled as a real ×1,000 input unit above.
     const legacyUnit = s.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*(nghin|ngan)\s*$/i);

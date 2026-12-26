@@ -8,18 +8,6 @@
     --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
     /* Kinlo Design Tokens (Light Mode) */
-    --fs-2xs: 11px;
-    --fs-xs: 12px;
-    --fs-sm: 12.5px;
-    --fs-md: 13.5px;
-    --fs-base: 14px;
-    --fs-lg: 15px;
-    --fs-xl: 17px;
-    --fs-2xl: 20px;
-    --fs-3xl: 22px;
-    --fs-4xl: 26px;
-    --fs-display: 34px;
-
     --r-sm: 10px;
     --r-md: 14px;
     --r-lg: 18px;
@@ -61,11 +49,6 @@
     --night-2: rgba(255, 255, 255, 0.08);
     --night-ink: #eef6f7;
     --night-muted: #a9c0c6;
-
-    --tile-aqua: rgba(196, 232, 236, 0.72);
-    --tile-slate: rgba(214, 226, 238, 0.72);
-    --tile-sage: rgba(208, 232, 216, 0.72);
-    --tile-peach: rgba(250, 214, 198, 0.72);
 
     /* iOS PWA Safe Area Insets */
     --sat: env(safe-area-inset-top, 0px);
@@ -110,11 +93,6 @@
     --night-2: rgba(255, 255, 255, 0.07);
     --night-ink: #eef6f7;
     --night-muted: #9fb0b6;
-
-    --tile-aqua: rgba(30, 80, 90, 0.45);
-    --tile-slate: rgba(48, 66, 82, 0.42);
-    --tile-sage: rgba(40, 80, 56, 0.42);
-    --tile-peach: rgba(110, 60, 40, 0.4);
   }
 
   body {
@@ -228,59 +206,6 @@ html {
 .overflow-x-auto,
 .overflow-y-auto {
   -webkit-overflow-scrolling: touch;
-}
-
-/* iOS PWA Safe Area Utilities */
-.pt-safe-top {
-  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
-}
-.pt-safe-top-modal {
-  padding-top: max(1rem, env(safe-area-inset-top, 0px));
-}
-.pb-safe-bottom {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
-}
-.pb-safe-bottom-modal {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
-}
-.pb-safe-content {
-  padding-bottom: max(7rem, calc(5rem + env(safe-area-inset-bottom, 0px)));
-}
-
-/* Kinlo Floating Delta Tag */
-.kinlo-float-up {
-  z-index: 9999;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.12));
-}
-
-/* Kinlo Nav & Tabbar Sliding Clip Pill */
-.nav__pill {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--accent);
-  opacity: 0;
-  border-radius: 14px;
-  filter: drop-shadow(0 6px 14px rgba(14, 108, 132, 0.28));
-}
-
-.tabbar__pill {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--accent);
-  opacity: 0;
-  border-radius: 16px;
-  filter: drop-shadow(0 6px 14px rgba(14, 108, 132, 0.35));
-}
-
-/* Kinlo Breathe Animation */
-@keyframes breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 108, 132, 0.4); }
-  50% { box-shadow: 0 0 0 6px rgba(14, 108, 132, 0); }
-}
-.animate-breathe {
-  animation: breathe 2.6s ease-in-out infinite;
 }
 
 /* Custom scrollbar for dashboard feel */
@@ -547,13 +472,13 @@ html.dark .bg-amber-100 {
   opacity: 1 !important;
 }
 html.dark .heomeo-avatar-heo {
-  background-color: #2f1c25 !important;
-  border-color: #be5a76 !important;
+  background-color: #3a212d !important;
+  border-color: #e06a8a !important;
   opacity: 1 !important;
 }
 html.dark .heomeo-avatar-meo {
-  background-color: #2c2316 !important;
-  border-color: #b88b2e !important;
+  background-color: #4f3c20 !important;
+  border-color: #f5b942 !important;
   opacity: 1 !important;
 }
 html.dark .bg-teal-100 {
@@ -661,112 +586,6 @@ html.dark .animate-shimmer::after {
   );
 }
 
-/* Official Google Sign-In Material Button Styling */
-.gsi-material-button {
-  -moz-user-select: none;
-  -webkit-user-select: none;
-  -ms-user-select: none;
-  -webkit-appearance: none;
-  background-color: #FFFFFF;
-  background-image: none;
-  border: 1px solid #747775;
-  -webkit-border-radius: 8px;
-  border-radius: 8px;
-  -webkit-box-sizing: border-box;
-  box-sizing: border-box;
-  color: #1f1f1f;
-  cursor: pointer;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 600;
-  height: 40px;
-  letter-spacing: 0.15px;
-  outline: none;
-  overflow: hidden;
-  padding: 0 16px;
-  position: relative;
-  text-align: center;
-  -webkit-transition: background-color .18s, border-color .18s, box-shadow .18s;
-  transition: background-color .18s, border-color .18s, box-shadow .18s;
-  vertical-align: middle;
-  white-space: nowrap;
-  width: auto;
-  max-width: 400px;
-  min-width: min-content;
-}
-
-.gsi-material-button .gsi-material-button-icon {
-  height: 18px;
-  margin-right: 10px;
-  min-width: 18px;
-  width: 18px;
-}
-
-.gsi-material-button .gsi-material-button-content-wrapper {
-  -webkit-align-items: center;
-  align-items: center;
-  display: flex;
-  -webkit-flex-direction: row;
-  flex-direction: row;
-  -webkit-flex-wrap: nowrap;
-  flex-wrap: nowrap;
-  height: 100%;
-  justify-content: space-between;
-  position: relative;
-  width: 100%;
-}
-
-.gsi-material-button .gsi-material-button-contents {
-  -webkit-flex-grow: 1;
-  flex-grow: 1;
-  font-family: var(--font-sans);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: top;
-}
-
-.gsi-material-button .gsi-material-button-state {
-  -webkit-transition: opacity .218s;
-  transition: opacity .218s;
-  bottom: 0;
-  left: 0;
-  opacity: 0;
-  position: absolute;
-  right: 0;
-  top: 0;
-}
-
-.gsi-material-button:disabled {
-  cursor: default;
-  background-color: #ffffff61;
-  border-color: #1f1f1f1f;
-}
-
-.gsi-material-button:disabled .gsi-material-button-contents {
-  opacity: 38%;
-}
-
-.gsi-material-button:disabled .gsi-material-button-icon {
-  opacity: 38%;
-}
-
-.gsi-material-button:not(:disabled):active .gsi-material-button-state, 
-.gsi-material-button:not(:disabled):focus .gsi-material-button-state {
-  background-color: #303030;
-  opacity: 12%;
-}
-
-.gsi-material-button:not(:disabled):hover {
-  -webkit-box-shadow: 0 1px 2px 0 rgba(60, 64, 67, .30), 0 1px 3px 1px rgba(60, 64, 67, .15);
-  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, .30), 0 1px 3px 1px rgba(60, 64, 67, .15);
-}
-
-.gsi-material-button:not(:disabled):hover .gsi-material-button-state {
-  background-color: #303030;
-  opacity: 8%;
-}
-
 /* =========================================================================
    NATURAL ORGANIC FINTECH DESIGN TOKENS (LIGHT & DARK)
    ========================================================================= */
@@ -823,54 +642,14 @@ html.dark {
 }
 
 /* =========================================================================
-   HEADER GRADIENT
-   ========================================================================= */
-header.app-header-gradient,
-.app-header-gradient {
-  background: var(--theme-header-bg) !important;
-}
-
-/* =========================================================================
    UNIVERSAL THEME UTILITY CLASSES
    ========================================================================= */
-.theme-btn-primary {
-  background: var(--theme-btn-primary) !important;
-  color: var(--theme-btn-primary-text) !important;
-  box-shadow: var(--theme-btn-primary-shadow) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-}
-
-.theme-btn-secondary {
-  background: var(--theme-btn-secondary) !important;
-  border: 1px solid var(--theme-btn-secondary-border) !important;
-  color: #FFFFFF !important;
-}
-
-.theme-active-indicator {
-  background: var(--theme-active-tab) !important;
-  box-shadow: 0 4px 14px -2px var(--theme-glow) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-}
-
 .theme-btn-active {
   background: var(--theme-active-tab) !important;
   color: var(--theme-active-tab-text, #FFFFFF) !important;
   font-weight: 700 !important;
   box-shadow: 0 2px 10px -2px var(--theme-glow) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
-}
-
-.theme-selected-month-header {
-  background: var(--theme-table-selected-col) !important;
-  color: var(--theme-accent) !important;
-  border-bottom: 2px solid var(--theme-accent) !important;
-  font-weight: 800 !important;
-}
-
-.theme-selected-month-cell {
-  background: var(--theme-table-selected-col) !important;
-  color: var(--theme-accent) !important;
-  font-weight: 600 !important;
 }
 
 .theme-filter-trigger {
@@ -885,10 +664,4 @@ header.app-header-gradient,
 
 .theme-progress-fill {
   background: var(--theme-progress-bar) !important;
-}
-
-.theme-badge-accent {
-  background: var(--theme-accent-light) !important;
-  color: var(--theme-accent) !important;
-  border: 1px solid var(--theme-accent) !important;
 }

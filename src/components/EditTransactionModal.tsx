@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   TransactionRecord,
   SheetTabType,
@@ -12,6 +12,7 @@ import {
   parseDateString,
 } from '../utils/csvParser';
 import { nextSyncedAmountSource, shouldAutoSyncAmount, type SyncedAmountSource } from '../utils/amountSyncUtils';
+import { validateTransactionAmount } from './AddTransactionModal';
 import { X, Calendar, Tag, FileText, DollarSign, CreditCard, Trash2, Check, AlertCircle } from 'lucide-react';
 import { MoneyCalculatorInput } from './MoneyCalculatorInput';
 import { motion, AnimatePresence } from 'motion/react';
@@ -120,8 +121,9 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!purchaseItem.trim() && parsedAmount === 0) {
-      setErrorMsg('Vui lòng nhập nội dung hoặc số tiền.');
+    const amountError = validateTransactionAmount(parsedAmount);
+    if (amountError) {
+      setErrorMsg(amountError);
       return;
     }
 
@@ -238,8 +240,6 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 onClick={() => {
                   syncedAmountSourceRef.current = 'none';
                   setSheetType('Income');
-                  setBeCorpStr('');
-                  setCreditStr('');
                   if (!INCOME_CATEGORIES.includes(category as any)) setCategory('Lương Yes4All');
                 }}
                 className={`py-1.5 text-xs font-semibold rounded-lg transition-all ${

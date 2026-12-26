@@ -144,7 +144,6 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
 
   const [isEditingBudgets, setIsEditingBudgets] = useState<boolean>(false);
   const [tempPercentages, setTempPercentages] = useState<Record<string, number>>({});
-  const [filterMode, setFilterMode] = useState<'all' | 'over_budget' | 'under_budget'>('all');
 
   // Sorted list of all chronological months present in the dataset (e.g. 2026-04 to 2026-10)
   const allChronologicalMonths = useMemo(() => {
@@ -366,20 +365,13 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
 
   const hasCategoryFilter = activeCategories.length > 0;
 
-  // Filtered items based on filterMode & activeCategories
+  // Filtered items based on activeCategories
   const displayedItems = useMemo(() => {
-    let items = currentViewStats.items;
     if (activeCategories.length > 0) {
-      items = items.filter((i) => activeCategories.includes(i.category));
+      return currentViewStats.items.filter((i) => activeCategories.includes(i.category));
     }
-    if (filterMode === 'over_budget') {
-      return items.filter((i) => i.isOver && i.spent > 0);
-    }
-    if (filterMode === 'under_budget') {
-      return items.filter((i) => !i.isOver && i.spent > 0);
-    }
-    return items;
-  }, [currentViewStats.items, filterMode, activeCategories]);
+    return currentViewStats.items;
+  }, [currentViewStats.items, activeCategories]);
 
   // Itemized transactions when filtering by category (excluding virtual [Transfer] rows)
   const categoryTransactions = useMemo(() => {
@@ -454,17 +446,6 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
     }
   };
 
-  const monthLabel = useMemo(() => {
-    if (isMultiMonth && selectedMonths) {
-      const sorted = [...selectedMonths].sort();
-      const labels = sorted.map((mk) => `T${parseInt(mk.split('-')[1], 10)}`);
-      return `${selectedMonths.length} tháng đã chọn (${labels.join(', ')})`;
-    }
-    if (selectedMonth === 'ALL') return 'tất cả các tháng';
-    const parts = selectedMonth.split('-');
-    return `tháng ${parseInt(parts[1], 10)}/${parts[0]}`;
-  }, [selectedMonth, isMultiMonth, selectedMonths]);
-
   return (
     <section className="min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 sm:p-4 overflow-hidden transition-all">
       {/* Header */}
@@ -497,7 +478,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
               <button
                 type="button"
                 onClick={() => handleRolloverModeChange('full')}
-                className={`px-2.5 py-1 text-[11px] rounded-lg transition-all cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[32px] px-2.5 py-1 text-[11px] rounded-lg transition-all cursor-pointer ${
                   rolloverMode === 'full'
                     ? 'bg-teal-600 text-white font-bold shadow-2xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
@@ -509,7 +490,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
               <button
                 type="button"
                 onClick={() => handleRolloverModeChange('deficit_only')}
-                className={`px-2 py-1 text-[11px] rounded-lg transition-all cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[32px] px-2 py-1 text-[11px] rounded-lg transition-all cursor-pointer ${
                   rolloverMode === 'deficit_only'
                     ? 'bg-amber-500 text-white font-bold shadow-2xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
@@ -521,7 +502,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
               <button
                 type="button"
                 onClick={() => handleRolloverModeChange('none')}
-                className={`px-2 py-1 text-[11px] rounded-lg transition-all cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[32px] px-2 py-1 text-[11px] rounded-lg transition-all cursor-pointer ${
                   rolloverMode === 'none'
                     ? 'bg-slate-700 text-white font-bold shadow-2xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50'
@@ -539,7 +520,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
               <button
                 type="button"
                 onClick={handleStartEdit}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-xl border border-slate-300/80 dark:border-slate-700 shadow-2xs transition-all cursor-pointer hover:border-slate-400"
+                className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 rounded-xl border border-slate-300/80 dark:border-slate-700 shadow-2xs transition-all cursor-pointer hover:border-slate-400"
               >
                 <Edit3 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                 <span>Chỉnh % Budget</span>
@@ -609,7 +590,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                 Bạn đang xem ở chế độ "{rolloverMode === 'none' ? 'Độc lập (Không lũy kế)' : 'Chỉ trừ bội chi'}":
               </div>
               <div className="text-[11px] text-amber-800 dark:text-amber-300">
-                Chế độ này không cộng dồn tiền dư từ tháng trước (Giải trí Heo không được cộng +2.68M dư từ T9 và Tiết kiệm không cấn trừ nợ T9).
+                Chế độ này không cộng dồn tiền dư từ các tháng trước sang kỳ hiện tại.
               </div>
             </div>
           </div>

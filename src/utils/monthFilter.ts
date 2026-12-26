@@ -16,9 +16,13 @@ export function monthTriggerLabel(selected: readonly string[], available: readon
 export function monthResults(months: readonly string[], query: string) {
   const term = searchable(query).replace(/,?\s+/g, ' ');
   const numeric = /^(?:thang |t)?(\d{1,2})(?:[ /-](\d{0,4}))?$/.exec(term);
+  const parsedMonth = numeric ? Number(numeric[1]) : NaN;
+  const isValidMonthQuery = Boolean(numeric && parsedMonth >= 1 && parsedMonth <= 12);
   return months.filter(key => {
     const [year, month] = key.split('-');
-    if (numeric) return Number(month) === Number(numeric[1]) && year.startsWith(numeric[2] ?? '');
+    if (isValidMonthQuery && numeric) {
+      return Number(month) === parsedMonth && year.startsWith(numeric[2] ?? '');
+    }
     return key.startsWith(term) || searchable(monthLabel(key)).replace(',', '').includes(term);
   }).sort((a, b) => b.localeCompare(a));
 }

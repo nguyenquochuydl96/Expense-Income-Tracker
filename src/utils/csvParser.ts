@@ -519,12 +519,6 @@ export function buildItemSuggestions(records: TransactionRecord[]): ItemSuggesti
     }));
 }
 
-export function formatMonthLabel(monthKey: string): string {
-  if (monthKey === 'ALL') return 'Tất cả các tháng (T4 – T10/2026)';
-  const [year, month] = monthKey.split('-');
-  return `Tháng ${parseInt(month, 10)}/${year}`;
-}
-
 /**
  * Builds an Excel-compatible UTF-8 BOM CSV export containing both Income and Expenses rows.
  * Text columns neutralize spreadsheet formula injection (including leading whitespace/newlines),

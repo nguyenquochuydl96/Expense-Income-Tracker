@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-export const STORAGE_KEY_PRIVACY = 'heomeo_privacy_mode_v1';
-
 // Mặc định luôn là FALSE (Hiện số bình thường) mỗi khi mở app hoặc tải lại trang
 // Chỉ ẩn tạm thời khi người dùng chủ động bấm "Ẩn số" trong phiên làm việc
 let globalPrivacyMode = false;
@@ -50,7 +48,7 @@ function getPrivacySnapshot(): boolean {
  * Hook to consume and toggle privacy mode anywhere in the app
  */
 export function usePrivacyMode() {
-  const isPrivate = useSyncExternalStore(subscribePrivacy, getPrivacySnapshot, () => false);
+  const isPrivate = useSyncExternalStore(subscribePrivacy, getPrivacySnapshot, getPrivacySnapshot);
 
   return {
     isPrivate,

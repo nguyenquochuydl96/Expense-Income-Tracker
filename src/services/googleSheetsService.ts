@@ -1,6 +1,6 @@
 import { BudgetTransferRecord, CheckTienSheetData, SheetTabType, TransactionRecord } from '../types/finance';
 import { parseDateString, parseSheetNumber } from '../utils/csvParser';
-import { RowSignature, generateTxId, generateLegacyTxId } from '../utils/syncStateUtils';
+import { RowSignature, generateLegacyTxId } from '../utils/syncStateUtils';
 import {
   isAppsScriptUrl,
   appsScriptSyncAll,
@@ -108,18 +108,12 @@ export async function fetchSpreadsheetMetadata(
   const checkTienMatch = findMatchingTab(sheetNames, ['check tiền', 'check tien', 'đối soát', 'reconcile', 'check'], '');
   const summaryMatch = findMatchingTab(sheetNames, ['summary', 'tổng hợp', 'tong hop', 'báo cáo', 'overview'], '');
 
-  const savedIncomeTab = typeof window !== 'undefined' ? localStorage.getItem('heomeo_custom_income_tab_v1') : null;
-  const finalIncomeTab = savedIncomeTab && sheetNames.includes(savedIncomeTab) ? savedIncomeTab : incomeTab;
-
-  const savedExpensesTab = typeof window !== 'undefined' ? localStorage.getItem('heomeo_custom_expenses_tab_v1') : null;
-  const finalExpensesTab = savedExpensesTab && sheetNames.includes(savedExpensesTab) ? savedExpensesTab : expensesTab;
-
   return {
     spreadsheetId: data.spreadsheetId || spreadsheetId,
     title: data.properties?.title || 'Expense & Income Tracker',
     sheetNames,
-    expensesTab: finalExpensesTab,
-    incomeTab: finalIncomeTab,
+    expensesTab,
+    incomeTab,
     checkTienTab: checkTienMatch || null,
     summaryTab: summaryMatch || null,
     budgetTransfersTab: sheetNames.find((n) => /budget transfer|transfer/i.test(n)) || null,

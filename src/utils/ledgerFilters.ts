@@ -78,3 +78,21 @@ export function clearTableFilters(
   selectCategories([]);
   setControls(defaultLedgerControls);
 }
+
+/**
+ * Matches a ledger record against a search query.
+ * When Privacy Mode (`isPrivate`) is ON, numeric money fields (`amount`, `beCorp`, `credit`)
+ * are strictly excluded from search matching so hidden amounts cannot be probed via search.
+ */
+export function matchesLedgerSearch(
+  rec: Pick<TransactionRecord, 'purchaseDate' | 'category' | 'purchaseItem' | 'note' | 'amount'>,
+  query: string,
+  isPrivate: boolean
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay = isPrivate
+    ? `${rec.purchaseDate} ${rec.category} ${rec.purchaseItem} ${rec.note || ''}`.toLowerCase()
+    : `${rec.purchaseDate} ${rec.category} ${rec.purchaseItem} ${rec.note || ''} ${rec.amount}`.toLowerCase();
+  return hay.includes(q);
+}

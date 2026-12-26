@@ -129,6 +129,21 @@ function FilterDialog({
     onDismiss();
   };
 
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (query.trim()) {
+      if (visible.length === 0) return;
+      const matched = selection(options, new Set(visible));
+      if (matched) {
+        onChange(matched);
+        onDismiss();
+      }
+      return;
+    }
+    apply();
+  };
+
   return (
     <dialog
       id={id} ref={dialogRef} aria-label={`Lọc theo ${subject}`} aria-modal="true"
@@ -153,6 +168,7 @@ function FilterDialog({
           <input
             ref={searchRef} type="text" aria-label={`Tìm ${subject}`} placeholder={`Tìm ${subject}...`}
             value={query} onChange={e => setQuery(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
             className="h-11 sm:h-9 group-data-compact/picker:h-8 w-full rounded-lg border border-[var(--line-2)] bg-[var(--card-2)] pl-9 pr-11 text-base sm:text-sm focus:outline-2 focus:outline-[var(--accent)]"
           />
           {query && (
@@ -173,7 +189,7 @@ function FilterDialog({
           />
           {query.trim() ? '(Chọn tất cả kết quả tìm kiếm)' : '(Chọn tất cả)'}
         </label>
-        <div className="h-[260px] min-h-9 max-h-[260px] overflow-y-auto overscroll-contain">
+        <div className="min-h-9 max-h-[260px] overflow-y-auto overscroll-contain">
           {visible.length === 0 && (
             <p role="status" className="py-6 text-center text-[var(--muted)]">Không tìm thấy {subject}</p>
           )}

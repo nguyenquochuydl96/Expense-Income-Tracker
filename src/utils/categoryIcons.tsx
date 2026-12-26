@@ -112,52 +112,52 @@ export const SiameseCatIcon: React.FC<{ className?: string }> = ({ className = '
     {/* Left Ear - Dark Seal Point */}
     <path
       d="M4.2 9.8L6.8 2.5C7.1 1.8 8.1 1.8 8.4 2.5L10.5 8.2"
-      fill="#3A2318"
-      stroke="#261710"
-      strokeWidth="0.8"
+      fill="#4E3122"
+      stroke="#855840"
+      strokeWidth="0.9"
       strokeLinejoin="round"
     />
     <path
       d="M5.8 7.8L7.2 4L8.8 7.2"
-      fill="#56382D"
+      fill="#7A523F"
     />
 
     {/* Right Ear - Dark Seal Point */}
     <path
       d="M19.8 9.8L17.2 2.5C16.9 1.8 15.9 1.8 15.6 2.5L13.5 8.2"
-      fill="#3A2318"
-      stroke="#261710"
-      strokeWidth="0.8"
+      fill="#4E3122"
+      stroke="#855840"
+      strokeWidth="0.9"
       strokeLinejoin="round"
     />
     <path
       d="M18.2 7.8L16.8 4L15.2 7.2"
-      fill="#56382D"
+      fill="#7A523F"
     />
 
     {/* Cat Head Base - Pale Cream/Ivory */}
     <path
       d="M12 6.8C6.8 6.8 4 10 4 14.5C4 18.8 7.5 21 12 21C16.5 21 20 18.8 20 14.5C20 10 17.2 6.8 12 6.8Z"
-      fill="#FAF4EE"
-      stroke="#E5D5C5"
-      strokeWidth="1"
+      fill="#FFF8F0"
+      stroke="#E6CFAF"
+      strokeWidth="1.05"
     />
 
     {/* Siamese Signature Seal-Point Mask (Chocolate patch on muzzle & eyes) */}
     <path
       d="M8.2 10.2C9.8 9 14.2 9 15.8 10.2C17.2 11.5 17.6 14.5 16.2 17.2C14.8 19.4 9.2 19.4 7.8 17.2C6.4 14.5 6.8 11.5 8.2 10.2Z"
-      fill="#43281C"
+      fill="#523324"
     />
 
     {/* Left Sapphire Blue Eye (Almond shaped) */}
-    <ellipse cx="9.2" cy="12.8" rx="1.6" ry="1.2" fill="#0284C7" />
+    <ellipse cx="9.2" cy="12.8" rx="1.6" ry="1.2" fill="#38BDF8" />
     <circle cx="9.2" cy="12.8" r="0.8" fill="#032030" />
-    <circle cx="9.5" cy="12.5" r="0.35" fill="#FFFFFF" />
+    <circle cx="9.5" cy="12.5" r="0.4" fill="#FFFFFF" />
 
     {/* Right Sapphire Blue Eye (Almond shaped) */}
-    <ellipse cx="14.8" cy="12.8" rx="1.6" ry="1.2" fill="#0284C7" />
+    <ellipse cx="14.8" cy="12.8" rx="1.6" ry="1.2" fill="#38BDF8" />
     <circle cx="14.8" cy="12.8" r="0.8" fill="#032030" />
-    <circle cx="15.1" cy="12.5" r="0.35" fill="#FFFFFF" />
+    <circle cx="15.1" cy="12.5" r="0.4" fill="#FFFFFF" />
 
     {/* Dark Nose */}
     <path

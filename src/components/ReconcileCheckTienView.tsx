@@ -634,10 +634,10 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           </button>
         </div>
 
-        {/* Real-time discrepancy tag */}
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 font-mono-tabular px-2">
+        {/* Real-time discrepancy tag (hidden on < lg in reconcile sub-tab where sticky bar already displays it) */}
+        <div className={`${activeSubTab === 'reconcile' ? 'hidden lg:flex' : 'flex'} items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 font-mono-tabular px-2`}>
           <span>Lệch sổ:</span>
-          <strong className={`text-sm font-bold ${
+          <strong className={`text-sm font-bold whitespace-nowrap ${
             cumulativeReconcileStats.discrepancy === 0
               ? 'text-emerald-700 dark:text-emerald-400'
               : cumulativeReconcileStats.discrepancy < 0
@@ -699,8 +699,8 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
                 </div>
               </div>
               <div className="text-right text-[11px] font-mono-tabular text-slate-500 dark:text-slate-400">
-                <div>Thực tế: <strong className="text-slate-800 dark:text-slate-200">{renderMoney(totalRealMoney)}</strong></div>
-                <div>Lý thuyết: <strong className="text-slate-800 dark:text-slate-200">{renderMoney(cumulativeReconcileStats.theoreticalRemaining)}</strong></div>
+                <div>Thực tế: <strong className="whitespace-nowrap text-slate-800 dark:text-slate-200">{renderMoney(totalRealMoney)}</strong></div>
+                <div>Lý thuyết: <strong className="whitespace-nowrap text-slate-800 dark:text-slate-200">{renderMoney(cumulativeReconcileStats.theoreticalRemaining)}</strong></div>
               </div>
             </div>
           </div>

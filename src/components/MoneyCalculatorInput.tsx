@@ -281,6 +281,13 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
   // Calculator Popover Methods
   const openCalculator = () => {
     if (disabled) return;
+    // Privacy Mode guard: never prefill a hidden balance into the calculator modal
+    if (isPrivate) {
+      setCalcAutoThousands(autoThousands);
+      setCalcExpr('');
+      setIsCalcOpen(true);
+      return;
+    }
     const effective = computeEffectiveMoneyValue(text, isAutoThousands, allowNegative);
     const num = effective !== null ? effective.num : 0;
     const initialAuto = autoThousands
@@ -338,6 +345,9 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
       if (['+', '-', '*', '/'].includes(token) && !prev.trim()) {
         if (token === '-' && allowNegative) {
           return '-';
+        }
+        if (isPrivate) {
+          return '';
         }
         const currentVal = computeEffectiveMoneyValue(text, isAutoThousands, allowNegative)?.num || 0;
         const { expr } = formatForCalcExpr(currentVal, calcAutoThousands);

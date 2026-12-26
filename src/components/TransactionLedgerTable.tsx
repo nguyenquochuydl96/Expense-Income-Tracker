@@ -21,7 +21,7 @@ import { countCategories } from '../utils/categoryFilter';
 import { usePrivacyMode } from '../utils/privacyService';
 import {
   clearTableFilters, defaultLedgerControls, hasActiveTableFilters,
-  ledgerCategoryOptions, recordsForLedgerType, scopedCategories, type QuickLedgerFilter,
+  ledgerCategoryOptions, matchesLedgerSearch, recordsForLedgerType, scopedCategories, type QuickLedgerFilter,
 } from '../utils/ledgerFilters';
 
 interface TransactionLedgerTableProps {
@@ -35,6 +35,7 @@ interface TransactionLedgerTableProps {
   onEditTransaction?: (record: TransactionRecord) => void;
   onDeleteTransaction?: (record: TransactionRecord) => void;
   onPushPendingToSheet?: () => Promise<void>;
+  hasGlobalSyncBanner?: boolean;
   isSyncing?: boolean;
   periodLabel?: string;
   isPrivate?: boolean;
@@ -110,7 +111,7 @@ export const TransactionMobileCard: React.FC<TransactionRowProps> = React.memo((
           {rec.purchaseItem?.trim() || rec.category || '(Không ghi nội dung)'}
         </div>
         <div
-          className={`text-sm font-extrabold font-mono-tabular tabular-nums text-right shrink-0 ${
+          className={`text-sm font-extrabold font-mono-tabular tabular-nums whitespace-nowrap text-right shrink-0 ${
             isIncome
               ? 'text-emerald-600 dark:text-emerald-400'
               : rec.amount < 0
@@ -126,12 +127,12 @@ export const TransactionMobileCard: React.FC<TransactionRowProps> = React.memo((
       {(rec.beCorp !== 0 || rec.credit !== 0 || rec.note) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
           {rec.beCorp !== 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-mono-tabular font-semibold border border-amber-200/60 dark:border-amber-900/60">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-mono-tabular font-semibold border border-amber-200/60 dark:border-amber-900/60">
               Ví BE: {isPrivate ? '••••••' : formatNumberForSheet(rec.beCorp, true, true)}
             </span>
           )}
           {rec.credit !== 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 text-[11px] font-mono-tabular font-semibold border border-indigo-200/60 dark:border-indigo-900/60">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 text-[11px] font-mono-tabular font-semibold border border-indigo-200/60 dark:border-indigo-900/60">
               Credit: {isPrivate ? '••••••' : formatNumberForSheet(rec.credit, true, true)}
             </span>
           )}
@@ -300,6 +301,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
   onEditTransaction,
   onDeleteTransaction,
   onPushPendingToSheet,
+  hasGlobalSyncBanner = false,
   isSyncing,
   periodLabel,
   isPrivate: propIsPrivate,
@@ -364,9 +366,8 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
         if (day !== 0 && day !== 6) return false;
       }
 
-      if (q) {
-        const hay = `${rec.purchaseDate} ${rec.category} ${rec.purchaseItem} ${rec.note || ''} ${rec.amount}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      if (q && !matchesLedgerSearch(rec, q, _effectiveIsPrivate)) {
+        return false;
       }
 
       return true;
@@ -388,6 +389,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     typeRecords,
     activeCategories,
     deferredSearchQuery,
+    _effectiveIsPrivate,
     sortOrder,
     filterBigExpense,
     filterWeekendOnly,
@@ -426,35 +428,35 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               {quickFilter === 'income' ? (
                 <>
                   {' '}· Tổng thu nhập:{' '}
-                  <strong className="font-mono-tabular text-emerald-700 dark:text-emerald-400">
+                  <strong className="font-mono-tabular whitespace-nowrap text-emerald-700 dark:text-emerald-400">
                     {renderToolbarMoney(totals.incomeSum, true)}
                   </strong>
                 </>
               ) : quickFilter === 'expenses' ? (
                 <>
                   {' '}· Tổng chi tiêu:{' '}
-                  <strong className="font-mono-tabular text-slate-900 dark:text-slate-200">
+                  <strong className="font-mono-tabular whitespace-nowrap text-slate-900 dark:text-slate-200">
                     {renderToolbarMoney(totals.expenseSum)}
                   </strong>
                   {' '}· Tổng BE Corp:{' '}
-                  <strong className="font-mono-tabular text-amber-700 dark:text-amber-400">
+                  <strong className="font-mono-tabular whitespace-nowrap text-amber-700 dark:text-amber-400">
                     {renderToolbarMoney(totals.beCorp)}
                   </strong>
                   {' '}· Tổng Credit:{' '}
-                  <strong className="font-mono-tabular text-indigo-700 dark:text-indigo-400">
+                  <strong className="font-mono-tabular whitespace-nowrap text-indigo-700 dark:text-indigo-400">
                     {renderToolbarMoney(totals.credit)}
                   </strong>
                 </>
               ) : (
                 <>
                   {' '}· Tổng chi:{' '}
-                  <strong className="font-mono-tabular text-slate-900 dark:text-slate-200">
+                  <strong className="font-mono-tabular whitespace-nowrap text-slate-900 dark:text-slate-200">
                     {renderToolbarMoney(totals.expenseSum)}
                   </strong>
                   {totals.incomeSum > 0 && (
                     <>
                       {' '}· Thu:{' '}
-                      <strong className="font-mono-tabular text-emerald-700 dark:text-emerald-400">
+                      <strong className="font-mono-tabular whitespace-nowrap text-emerald-700 dark:text-emerald-400">
                         {renderToolbarMoney(totals.incomeSum, true)}
                       </strong>
                     </>
@@ -462,7 +464,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                   {totals.beCorp !== 0 && (
                     <>
                       {' '}· BE Corp:{' '}
-                      <strong className="font-mono-tabular text-amber-700 dark:text-amber-400">
+                      <strong className="font-mono-tabular whitespace-nowrap text-amber-700 dark:text-amber-400">
                         {renderToolbarMoney(totals.beCorp)}
                       </strong>
                     </>
@@ -470,7 +472,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                   {totals.credit !== 0 && (
                     <>
                       {' '}· Credit:{' '}
-                      <strong className="font-mono-tabular text-indigo-700 dark:text-indigo-400">
+                      <strong className="font-mono-tabular whitespace-nowrap text-indigo-700 dark:text-indigo-400">
                         {renderToolbarMoney(totals.credit)}
                       </strong>
                     </>
@@ -482,8 +484,8 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
 
         </div>
 
-        {/* Pending Offline Transactions Alert */}
-        {records.some((r) => r.source === 'local_new' && !r.syncedToSheet) && (
+        {/* Pending Offline Transactions Alert (suppressed when App shows unified global sync banner) */}
+        {!hasGlobalSyncBanner && records.some((r) => r.source === 'local_new' && !r.syncedToSheet) && (
           <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/70 rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-200 shadow-2xs">
             <div className="flex items-center gap-2">
               <span className="flex h-2 w-2 relative">
@@ -526,7 +528,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                 type="button"
                 aria-pressed={quickFilter === tab.id}
                 onClick={() => handleTypeChange(tab.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   quickFilter === tab.id
                     ? 'bg-white dark:bg-indigo-600 text-indigo-950 dark:text-white shadow-xs border border-slate-200/80 dark:border-indigo-500'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/40 dark:hover:bg-slate-700/50'
@@ -550,7 +552,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                   setControls(prev => ({ ...prev, searchQuery: value }));
                   setVisibleLimit(80);
                 }}
-                className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
+                className="w-full min-h-[44px] sm:min-h-[38px] pl-8 pr-8 py-1.5 text-base sm:text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-teal-600 dark:focus:border-teal-500"
               />
               {searchQuery && (
                 <button
@@ -606,7 +608,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                     : prev.sortOrder === 'oldest' ? 'amount_desc' : 'newest',
                 }))
               }
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>
@@ -646,14 +648,14 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               setControls(prev => ({ ...prev, filterBigExpense: !prev.filterBigExpense }));
               setVisibleLimit(80);
             }}
-            className={`px-3 py-1 text-xs rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`min-h-[40px] sm:min-h-[34px] px-3 py-1 text-xs rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               filterBigExpense
                 ? 'bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-950/80 dark:text-amber-200 dark:border-amber-600 font-bold shadow-2xs'
                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700 font-medium'
             }`}
           >
             <Zap className={`w-3.5 h-3.5 ${filterBigExpense ? 'text-amber-600 dark:text-amber-400 fill-amber-500' : 'text-slate-400'}`} />
-            <span>⚡ Món lớn (≥ 1M)</span>
+            <span>Món lớn (≥ 1M)</span>
             {filterBigExpense && (
               <span className="text-[10px] bg-amber-200/90 text-amber-950 dark:bg-amber-800 dark:text-amber-100 px-1.5 py-0.2 rounded-full font-bold">
                 Bật
@@ -668,14 +670,14 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
               setControls(prev => ({ ...prev, filterWeekendOnly: !prev.filterWeekendOnly }));
               setVisibleLimit(80);
             }}
-            className={`px-3 py-1 text-xs rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            className={`min-h-[40px] sm:min-h-[34px] px-3 py-1 text-xs rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
               filterWeekendOnly
                 ? 'bg-indigo-100 text-indigo-950 border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-200 dark:border-indigo-600 font-bold shadow-2xs'
                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700 font-medium'
             }`}
           >
             <Calendar className={`w-3.5 h-3.5 ${filterWeekendOnly ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`} />
-            <span>🏖️ Cuối tuần (T7 & CN)</span>
+            <span>Cuối tuần (T7 & CN)</span>
             {filterWeekendOnly && (
               <span className="text-[10px] bg-indigo-200/90 text-indigo-950 dark:bg-indigo-800 dark:text-indigo-100 px-1.5 py-0.2 rounded-full font-bold">
                 Bật

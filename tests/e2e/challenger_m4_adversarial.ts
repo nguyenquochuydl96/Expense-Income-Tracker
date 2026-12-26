@@ -609,9 +609,10 @@ describe('CH4.6: Feature Inventory & Tier 1–5 Completeness Traceability Matrix
     const pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf-8'));
     const allDeps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
 
-    // GSAP and @animate-ui/react must remain purged (Feature 8)
+    // GSAP, @animate-ui/react, firebase, and telegram must remain purged
     expect('gsap' in allDeps).toBe(false);
     expect('@animate-ui/react' in allDeps).toBe(false);
+    expect('firebase' in allDeps).toBe(false);
     expect('telegram' in allDeps).toBe(false);
 
     // Core packages exist
@@ -700,8 +701,10 @@ describe('CH4.7: Math Precision Edge Cases & PIN Security Hardening', () => {
     // Backdoor only enabled in DEV
     expect(appCode.includes('import.meta.env.DEV && new URLSearchParams(window.location.search).get(\'unlocked\') === \'true\'')).toBe(true);
 
-    // Auto-sync guarded by isUnlocked
-    expect(appCode.includes('if (!isUnlocked) return;')).toBe(true);
+    // AppGate isolation: never mounts AuthenticatedApp or loads data/sync while locked
+    expect(appCode.includes('if (!isUnlocked)')).toBe(true);
+    expect(appCode.includes('<AppLockScreen')).toBe(true);
+    expect(appCode.includes('<AuthenticatedApp')).toBe(true);
 
     // 15-minute idle timeout
     expect(appCode.includes('const IDLE_TIMEOUT_MS = 15 * 60 * 1000')).toBe(true);

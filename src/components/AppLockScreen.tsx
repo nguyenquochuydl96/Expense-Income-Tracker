@@ -509,7 +509,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
         {/* App Logo & Lock Icon */}
         <div className="relative mb-4">
           <div className="p-1.5 rounded-2xl bg-[#1a2229] border border-slate-700/80 shadow-xl shadow-indigo-500/25">
-            <BrandAvatarLogo size="lg" ringClassName="ring-white/80 dark:ring-[#1a2229]" />
+            <BrandAvatarLogo size="lg" ringClassName="ring-[#1a2229]" />
           </div>
           <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-teal-500 border-2 border-slate-950 flex items-center justify-center shadow-md z-20">
             {isSuccess ? (

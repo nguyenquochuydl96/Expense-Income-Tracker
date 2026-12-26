@@ -16,6 +16,14 @@ import {
   parseSheetNumber,
 } from '../utils/csvParser';
 import { nextSyncedAmountSource, shouldAutoSyncAmount, type SyncedAmountSource } from '../utils/amountSyncUtils';
+import { usePrivacyMode } from '../utils/privacyService';
+
+export function validateTransactionAmount(amount: number): string | null {
+  if (!Number.isFinite(amount) || amount === 0) {
+    return 'Vui lòng nhập số tiền khác 0 ₫.';
+  }
+  return null;
+}
 
 export interface NewTransactionPayload {
   sheetType: SheetTabType;
@@ -188,6 +196,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const { isPrivate } = usePrivacyMode();
   const blurTimerRef = useRef<number | null>(null);
   const syncedAmountSourceRef = useRef<SyncedAmountSource>('none');
 
@@ -437,8 +446,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       return;
     }
 
-    if (!purchaseItem.trim() && parsedAmount === 0) {
-      setErrorMsg('Vui lòng nhập nội dung hoặc số tiền.');
+    const amountError = validateTransactionAmount(parsedAmount);
+    if (amountError) {
+      setErrorMsg(amountError);
       return;
     }
 
@@ -1054,10 +1064,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         </div>
                         {s.lastAmount > 0 && (
                           <span
-                            className="font-mono-tabular text-slate-500 dark:text-slate-400 shrink-0 text-[11px]"
+                            className="font-mono-tabular whitespace-nowrap text-slate-500 dark:text-slate-400 shrink-0 text-[11px]"
                             title="Giá lần gần nhất (chỉ để tham khảo, không tự điền vào ô tiền)"
                           >
-                            ~{formatNumberForSheet(s.lastAmount)} ₫
+                            {isPrivate ? '~•••••• ₫' : `~${formatNumberForSheet(s.lastAmount)} ₫`}
                           </span>
                         )}
                       </button>

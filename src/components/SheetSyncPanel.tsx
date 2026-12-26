@@ -474,7 +474,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
                 placeholder="4–6 chữ số"
                 value={currentPinInput}
                 onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-base sm:text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600"
               />
             </div>
           )}
@@ -490,7 +490,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
               placeholder="4–6 chữ số"
               value={newPinInput}
               onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-base sm:text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600"
             />
           </div>
 
@@ -505,7 +505,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
               placeholder="Nhập lại PIN mới"
               value={confirmPinInput}
               onChange={(e) => setConfirmPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-base sm:text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600"
             />
           </div>
 

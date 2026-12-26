@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { AnimatedCurrency } from './AnimatedCurrency';
+import { usePrivacyMode } from '../utils/privacyService';
 
 export interface CashflowSegmentedBarProps {
   income: number;
@@ -66,6 +67,7 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
   className = '',
 }) => {
   const [hoveredKey, setHoveredKey] = useState<CashflowSegment['key'] | null>(null);
+  const { isPrivate } = usePrivacyMode();
   const segments = getCashflowSegments(livingExpense, savings, netBalance);
   const total = segments.reduce((sum, segment) => sum + segment.amount, 0);
   const setHover = (key: CashflowSegment['key'] | null) => setHoveredKey(key);
@@ -98,7 +100,7 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
         }) : <div className="h-full w-full bg-slate-200 dark:bg-slate-700" />}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
         {segments.map((segment) => {
           const isDimmed = hoveredKey !== null && hoveredKey !== segment.key;
           const isInteractive = Boolean(onFilterCategory);
@@ -112,16 +114,23 @@ export const CashflowSegmentedBar: React.FC<CashflowSegmentedBarProps> = ({
               onBlur={() => setHover(null)}
               onClick={() => onFilterCategory?.(segment.key)}
               disabled={!isInteractive}
-              className={`min-w-0 rounded-xl border border-[var(--line)] bg-[var(--card-2)] px-3 py-2 text-left transition-opacity ${isDimmed ? 'opacity-40' : ''} ${isInteractive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500' : 'cursor-default'}`}
-              aria-label={`${segment.label}: ${segment.displayedPercentage}%, ${segment.amount.toLocaleString('vi-VN')} đồng`}
+              className={`min-w-0 rounded-xl border border-[var(--line)] bg-[var(--card-2)] px-2 py-2 sm:px-3 text-left transition-opacity ${isDimmed ? 'opacity-40' : ''} ${isInteractive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500' : 'cursor-default'}`}
+              aria-label={
+                isPrivate
+                  ? `${segment.label}: ${segment.displayedPercentage}%, đã ẩn số tiền`
+                  : `${segment.label}: ${segment.displayedPercentage}%, ${segment.amount.toLocaleString('vi-VN')} đồng`
+              }
             >
-              <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: segment.bgHex }} />
-                <span className="truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">{segment.shortLabel}</span>
-                <span className="ml-auto text-[10px] font-bold font-mono text-slate-500 dark:text-slate-400">{segment.displayedPercentage}%</span>
+                <span className="whitespace-nowrap text-[11px] font-semibold text-slate-700 dark:text-slate-300">{segment.shortLabel}</span>
+                <span className="hidden sm:inline ml-auto text-[10px] font-bold font-mono text-slate-500 dark:text-slate-400">{segment.displayedPercentage}%</span>
               </div>
-              <div className="mt-1 truncate text-xs sm:text-sm font-bold font-mono-tabular text-slate-900 dark:text-white">
+              <div className="mt-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] sm:text-sm font-bold font-mono-tabular text-slate-900 dark:text-white">
                 <AnimatedCurrency value={segment.amount} />
+              </div>
+              <div className="sm:hidden mt-0.5 text-[10px] font-bold font-mono text-slate-500 dark:text-slate-400">
+                {segment.displayedPercentage}%
               </div>
             </button>
           );

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Calendar } from 'lucide-react';
 import { getTodayIsoDate } from '../utils/csvParser';
 import { appliedMonths, monthLabel, monthResults, monthTriggerLabel } from '../utils/monthFilter';

@@ -39,7 +39,7 @@ export const BrandAvatarLogo: React.FC<BrandAvatarLogoProps> = ({
         <PigIcon className={classes.icon} />
       </div>
       <div className={`relative z-0 heomeo-avatar-meo ${classes.avatar} rounded-full border ring-2 ${ringClassName} flex items-center justify-center shadow-xs`} title="Mèo Xiêm 🐱">
-        <SiameseCatIcon className={classes.icon} />
+        <SiameseCatIcon className={`${classes.icon} dark:brightness-115 dark:drop-shadow-[0_0_2px_rgba(254,243,199,0.55)]`} />
       </div>
     </div>
   );

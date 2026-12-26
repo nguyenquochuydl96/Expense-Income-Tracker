@@ -56,39 +56,6 @@ export function animateCardsEntrance(
 }
 
 /**
- * Kinlo section / row entrance animation (`Oo`)
- * Smooth expo.out glide up
- */
-export function animateSectionEntrance(
-  elements: (Element | null)[] | NodeListOf<Element> | Element[],
-  options?: { y?: number; stagger?: number; delay?: number; onComplete?: () => void }
-) {
-  if (prefersReducedMotion()) return;
-  const list = Array.from(elements).filter(Boolean) as HTMLElement[];
-  if (!list.length) return;
-
-  const stagger = options?.stagger ?? 0.04;
-  const baseDelay = options?.delay ?? 0;
-  const yDist = options?.y ?? 24;
-
-  const animations = list.map((el, i) =>
-    animate(
-      el,
-      { opacity: [0, 1], y: [yDist, 0], scale: [0.985, 1] },
-      { duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: baseDelay + i * stagger }
-    )
-  );
-
-  if (options?.onComplete) {
-    Promise.all(animations.map((a) => a.finished)).then(() => {
-      options.onComplete?.();
-    });
-  }
-
-  return animations;
-}
-
-/**
  * Kinlo button / icon spring bounce (`Io`)
  * Springs the inner SVG on click or hover
  */
@@ -100,47 +67,6 @@ export function animateIconBounce(element: Element | null) {
     { scale: [0.72, 1.15, 1] },
     { duration: 0.5, ease: [0.34, 1.56, 0.64, 1] }
   );
-}
-
-/**
- * Kinlo badge / chip pop (`jo`)
- */
-export function animateBadgePop(
-  element: Element | null,
-  options?: { from?: number; delay?: number }
-) {
-  if (!element || prefersReducedMotion()) return;
-  return animate(
-    element as HTMLElement,
-    { scale: [options?.from ?? 0.6, 1.1, 1], opacity: [0, 1, 1] },
-    { duration: 0.55, delay: options?.delay ?? 0, ease: [0.34, 1.56, 0.64, 1] }
-  );
-}
-
-/**
- * Kinlo bar fill expansion (`Ao`)
- * scaleX: 0 -> 1 with expo.out
- */
-export function animateBarScaleX(
-  elements: (Element | null)[] | NodeListOf<Element> | Element[],
-  options?: { duration?: number; stagger?: number; delay?: number }
-) {
-  if (prefersReducedMotion()) return;
-  const list = Array.from(elements).filter(Boolean) as HTMLElement[];
-  if (!list.length) return;
-
-  const stagger = options?.stagger ?? 0.03;
-  const baseDelay = options?.delay ?? 0;
-  const dur = options?.duration ?? 0.85;
-
-  return list.map((el, i) => {
-    el.style.transformOrigin = '0% 50%';
-    return animate(
-      el,
-      { scaleX: [0, 1] },
-      { duration: dur, ease: [0.16, 1, 0.3, 1], delay: baseDelay + i * stagger }
-    );
-  });
 }
 
 /**
@@ -237,119 +163,11 @@ export function initMagneticButtons(container: HTMLElement | Document = document
 }
 
 /**
- * Kinlo sliding active nav pill indicator (`Uo`)
- * Animates clipPath inset smoothly behind the active item
- */
-export function updateSlidingPill(
-  pill: HTMLElement | null,
-  activeTarget: HTMLElement | null,
-  options?: { animate?: boolean; radius?: number }
-) {
-  if (!pill) return;
-  const parent = pill.parentElement;
-  if (!activeTarget || !activeTarget.offsetWidth || !parent) {
-    pill.style.opacity = '0';
-    return;
-  }
-
-  const radius = options?.radius ?? 14;
-  const parentStyle = getComputedStyle(parent);
-  const totalW = /auto|scroll/.test(parentStyle.overflowX) ? parent.scrollWidth : parent.offsetWidth;
-  const totalH = /auto|scroll/.test(parentStyle.overflowY) ? parent.scrollHeight : parent.offsetHeight;
-
-  const targetBounds = {
-    l: activeTarget.offsetLeft,
-    r: Math.max(0, totalW - (activeTarget.offsetLeft + activeTarget.offsetWidth)),
-    t: activeTarget.offsetTop,
-    b: Math.max(0, totalH - (activeTarget.offsetTop + activeTarget.offsetHeight)),
-  };
-
-  const getInset = (b: { t: number; r: number; b: number; l: number }) =>
-    `inset(${Math.round(b.t)}px ${Math.round(b.r)}px ${Math.round(b.b)}px ${Math.round(b.l)}px round ${radius}px)`;
-
-  const d = pill as any;
-  const prevTarget = d.__targetBounds;
-  d.__targetBounds = targetBounds;
-
-  if (!options?.animate || prefersReducedMotion() || !prevTarget || pill.style.opacity === '0') {
-    pill.style.clipPath = getInset(targetBounds);
-    pill.style.opacity = '1';
-    return;
-  }
-
-  d.__anim?.stop?.();
-  d.__anim = animate(
-    (progress: number) => {
-      const cur = {
-        l: prevTarget.l + (targetBounds.l - prevTarget.l) * progress,
-        r: prevTarget.r + (targetBounds.r - prevTarget.r) * progress,
-        t: prevTarget.t + (targetBounds.t - prevTarget.t) * progress,
-        b: prevTarget.b + (targetBounds.b - prevTarget.b) * progress,
-      };
-      pill.style.clipPath = getInset(cur);
-      pill.style.opacity = '1';
-    },
-    { duration: 0.38, ease: 'easeInOut' }
-  );
-}
-
-/**
- * Kinlo Floating score / delta pop-up (`No`)
- * Pops up e.g. "+500,000₫" or "✓ Đã lưu" above target element
- */
-export function triggerFloatUp(
-  anchor: HTMLElement | null,
-  text: string,
-  variant: 'good' | 'bad' | 'neutral' = 'good'
-) {
-  if (!anchor || typeof document === 'undefined' || prefersReducedMotion()) return;
-  const rect = anchor.getBoundingClientRect();
-  const el = document.createElement('span');
-  el.className = 'kinlo-float-up pointer-events-none fixed font-bold text-xs sm:text-sm z-50 font-mono-tabular';
-  el.textContent = text;
-  el.style.left = `${rect.left + rect.width / 2}px`;
-  el.style.top = `${rect.top}px`;
-  el.style.transform = 'translate(-50%, 0)';
-  el.style.color =
-    variant === 'good'
-      ? 'var(--emerald-600, #059669)'
-      : variant === 'bad'
-        ? 'var(--rose-600, #e11d48)'
-        : 'var(--accent-text, #0f766e)';
-
-  document.body.appendChild(el);
-
-  animate(
-    el,
-    { opacity: [0, 1, 1, 0], y: [6, -14, -14, -38], scale: [0.9, 1.05, 1.05, 1] },
-    { duration: 1.0, times: [0, 0.35, 0.65, 1.0], ease: 'easeOut' }
-  ).finished.then(() => {
-    el.remove();
-  });
-}
-
-/**
- * React hook for Kinlo card entrance on mount or key change
- */
-export function useKinloCardsEntrance(
-  containerRef: React.RefObject<HTMLElement | null>,
-  dependencies: any[] = []
-) {
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const cards = containerRef.current.querySelectorAll('.kinlo-card, .kinlo-card-night, [data-card-entrance]');
-    if (cards.length > 0) {
-      animateCardsEntrance(cards);
-    }
-  }, dependencies);
-}
-
-/**
  * React hook for initializing magnetic buttons and card lift
  */
 export function useKinloInteractions(
   containerRef?: React.RefObject<HTMLElement | null>,
-  dependencies: any[] = []
+  dependencies: unknown[] = []
 ) {
   useEffect(() => {
     const root = containerRef?.current ?? document;
