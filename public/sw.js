@@ -1,5 +1,5 @@
 // Heo & Mèo Service Worker for PWA
-const CACHE_NAME = 'heomeo-pwa-v31';
+const CACHE_NAME = 'heomeo-pwa-v32';
 
 const STATIC_ASSETS = [
   './',
@@ -85,9 +85,9 @@ self.addEventListener('fetch', (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
             const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put('./index.html', responseToCache);
-            });
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', responseToCache))
+            );
           }
           return networkResponse;
         })
@@ -98,7 +98,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-origin static assets: Stale-while-revalidate with guaranteed Response fallback
+  // 3. Same-origin static assets: Stale-while-revalidate with guaranteed Response fallback & waitUntil
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
@@ -109,15 +109,20 @@ self.addEventListener('fetch', (event) => {
             networkResponse.type === 'basic'
           ) {
             const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseToCache);
-            });
+            return caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(event.request, responseToCache))
+              .then(() => networkResponse);
           }
           return networkResponse;
         })
         .catch(() => cachedResponse || createOfflineResponse());
 
-      return cachedResponse || fetchPromise;
+      if (cachedResponse) {
+        event.waitUntil(fetchPromise);
+        return cachedResponse;
+      }
+      return fetchPromise;
     })
   );
 });

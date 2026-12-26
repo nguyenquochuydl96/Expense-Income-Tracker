@@ -74,10 +74,24 @@ createRoot(document.getElementById('root')!).render(
   </RootErrorBoundary>
 );
 
+// Recover automatically (at most once per session) if a lazy chunk fails to load right after a PWA deploy
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  try {
+    const reloadFlagKey = 'heomeo_preload_reloaded_v1';
+    if (!sessionStorage.getItem(reloadFlagKey)) {
+      sessionStorage.setItem(reloadFlagKey, '1');
+      window.location.reload();
+    }
+  } catch {
+    window.location.reload();
+  }
+});
+
 // Register Service Worker for PWA (works seamlessly on GitHub Pages)
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
       reg.update().catch(() => {});
     }).catch((err) => {
       console.warn('PWA SW registration failed:', err);

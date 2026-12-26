@@ -21,17 +21,19 @@ import { CheckTienSheetData, TransactionRecord } from '../types/finance';
 import {
   formatCurrency,
   formatNumberForSheet,
+  getTodayIsoDate,
   parseSheetNumber,
 } from '../utils/csvParser';
 import {
   filterExternalExpenseRecordsByDateRange,
-  getBillingCycleRange,
+  getRealtimeBillingCycleRange,
 } from '../utils/cycleUtils';
 import {
+  calculateCumulativeLedgerCashBalance,
   calculateReconcileCycleLedgerTotals,
   createReconcileDiscrepancyDraft,
 } from '../utils/reconcileUtils';
-import { calculateCumulativeBudgetRemain, type MultiMonthRolloverResult } from '../utils/budgetUtils';
+import { type MultiMonthRolloverResult } from '../utils/budgetUtils';
 import { NewTransactionPayload } from './AddTransactionModal';
 import { MoneyCalculatorInput } from './MoneyCalculatorInput';
 import { evaluateMoneyExpression } from '../utils/mathExpression';
@@ -76,6 +78,7 @@ interface ReconcileCheckTienViewProps {
     wallets: HeoMeoWallets,
     walletPatch?: Partial<{ heo: Partial<WalletCategory>; meo: Partial<WalletCategory> }>
   ) => Promise<void> | void;
+  hasPendingWalletSync?: boolean;
   onShowToast?: (type: 'success' | 'warning' | 'error', message: string) => void;
 }
 
@@ -152,6 +155,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
   checkTienData,
   onEditTransaction,
   onSyncWalletsToSheet,
+  hasPendingWalletSync = false,
   onShowToast,
 }) => {
   const savedUiState = useMemo(() => {
@@ -256,38 +260,24 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     [checkTienData]
   );
 
-  // Sync wallets from live Google Sheet ONLY on initial unedited state (never clobber user edits on tab switch)
+  // Sync wallets from live Google Sheet whenever remote values change and no local edits or pending wallet ops exist
   useEffect(() => {
     if (!sheetWalletsInfo) return;
     try {
+      if (hasPendingWalletSync || pendingWalletSyncRef.current) return;
       const isLocalEdited = localStorage.getItem(SAVED_WALLETS_LOCAL_EDITED_KEY) === '1';
       if (isLocalEdited) return;
 
       const lastAppliedSig = localStorage.getItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY);
       if (lastAppliedSig === sheetWalletsInfo.sig) return;
 
-      const cur = latestWalletsRef.current;
-      const isCurrentAllZero =
-        cur.heo.cash === 0 &&
-        cur.heo.bank === 0 &&
-        cur.heo.momo === 0 &&
-        cur.heo.zalopay === 0 &&
-        cur.heo.receivable === 0 &&
-        cur.meo.cash === 0 &&
-        cur.meo.bank === 0 &&
-        cur.meo.momo === 0 &&
-        cur.meo.zalopay === 0 &&
-        cur.meo.receivable === 0;
-
-      if (isCurrentAllZero && !lastAppliedSig) {
-        setWallets(sheetWalletsInfo.parsed);
-        localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(sheetWalletsInfo.parsed));
-        localStorage.setItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY, sheetWalletsInfo.sig);
-      }
+      setWallets(sheetWalletsInfo.parsed);
+      localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(sheetWalletsInfo.parsed));
+      localStorage.setItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY, sheetWalletsInfo.sig);
     } catch {
       // ignore storage errors
     }
-  }, [sheetWalletsInfo]);
+  }, [sheetWalletsInfo, hasPendingWalletSync]);
 
   const persistAndQueueSync = (
     next: HeoMeoWallets,
@@ -305,10 +295,12 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
 
     const priorPatch = pendingWalletSyncRef.current?.walletPatch;
-    const mergedPatch: WalletPatch = {
-      heo: { ...(priorPatch?.heo || {}), ...(walletPatch.heo || {}) },
-      meo: { ...(priorPatch?.meo || {}), ...(walletPatch.meo || {}) },
-    };
+    const mergedHeo = { ...(priorPatch?.heo || {}), ...(walletPatch.heo || {}) };
+    const mergedMeo = { ...(priorPatch?.meo || {}), ...(walletPatch.meo || {}) };
+    const mergedPatch: WalletPatch = {};
+    if (Object.keys(mergedHeo).length > 0) mergedPatch.heo = mergedHeo;
+    if (Object.keys(mergedMeo).length > 0) mergedPatch.meo = mergedMeo;
+
     const request: WalletSyncRequest = { wallets: next, walletPatch: mergedPatch };
     if (!onSyncWalletsToSheetRef.current) return;
     if (walletSyncTimerRef.current) {
@@ -317,7 +309,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
     if (immediateSync) {
       pendingWalletSyncRef.current = null;
-      Promise.resolve(onSyncWalletsToSheetRef.current(next, walletPatch)).catch((err: any) => {
+      Promise.resolve(onSyncWalletsToSheetRef.current(next, mergedPatch)).catch((err: any) => {
         console.warn('Could not sync Check tiền wallets to Google Sheet:', err);
         const errMsg = err?.message || 'Không thể kết nối Google Sheet';
         onShowToastRef.current?.(
@@ -408,7 +400,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     setWallets(sheetWalletsInfo.parsed);
     try {
       localStorage.setItem(SAVED_WALLETS_KEY, JSON.stringify(sheetWalletsInfo.parsed));
-      localStorage.setItem(SAVED_WALLETS_LOCAL_EDITED_KEY, '1');
+      localStorage.removeItem(SAVED_WALLETS_LOCAL_EDITED_KEY);
       localStorage.setItem(SAVED_CHECK_TIEN_SHEET_SIG_KEY, sheetWalletsInfo.sig);
     } catch {
       // ignore
@@ -447,15 +439,15 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     }
   }, [activeSubTab]);
 
-  // Reuse the exact rollover chain rendered in CategoryBudgetTable and always
-  // add Credit from the fixed statement cycle 20th–19th for realtime checking.
+  // Compute independent cumulative ledger cash (Total Income - External Expenses, immune to UI rolloverMode & custom %)
+  // plus active Credit statement cycle (20th–19th, advancing to next month on days 20–31).
   const cumulativeThroughMonth = realtimeMonth;
   const activeCreditReconcileCycle = useMemo(
-    () => getBillingCycleRange(realtimeMonth, 20, 19),
+    () => getRealtimeBillingCycleRange(realtimeMonth, 20, 19),
     [realtimeMonth]
   );
   const cumulativeReconcileStats = useMemo(() => {
-    const budgetRemain = calculateCumulativeBudgetRemain(budgetRollover, cumulativeThroughMonth);
+    const budgetRemain = calculateCumulativeLedgerCashBalance(allRecords, cumulativeThroughMonth);
     const creditTotals = calculateReconcileCycleLedgerTotals(
       allRecords,
       activeCreditReconcileCycle.startDate,
@@ -468,7 +460,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       theoreticalRemaining,
       discrepancy: totalRealMoney - theoreticalRemaining,
     };
-  }, [allRecords, budgetRollover, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
+  }, [allRecords, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
 
   // ═══════ BE CORP SUBSIDY TRACKER (2.5M / THÁNG) ═══════
   const [beSubsidyQuota, setBeSubsidyQuota] = useState<number>(() => {
@@ -493,16 +485,16 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     setIsEditingSubsidy(false);
   };
 
-  // BE Corp cycle range (26th last month to 25th this month)
+  // BE Corp cycle range (26th last month to 25th this month; advances on days 26–31)
   const beCycle = useMemo(() => {
-    return getBillingCycleRange(realtimeMonth, 26, 25);
+    return getRealtimeBillingCycleRange(realtimeMonth, 26, 25);
   }, [realtimeMonth]);
 
   const [beStartDate, setBeStartDate] = useState<string>(beCycle.startDate);
   const [beEndDate, setBeEndDate] = useState<string>(beCycle.endDate);
 
   useEffect(() => {
-    const c = getBillingCycleRange(realtimeMonth, 26, 25);
+    const c = getRealtimeBillingCycleRange(realtimeMonth, 26, 25);
     setBeStartDate(c.startDate);
     setBeEndDate(c.endDate);
   }, [realtimeMonth]);
@@ -529,16 +521,16 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     };
   }, [allRecords, beStartDate, beEndDate, beSubsidyQuota]);
 
-  // Credit statement cycle range (20th last month to 19th this month)
+  // Credit statement cycle range (20th last month to 19th this month; advances on days 20–31)
   const creditCycle = useMemo(() => {
-    return getBillingCycleRange(realtimeMonth, 20, 19);
+    return getRealtimeBillingCycleRange(realtimeMonth, 20, 19);
   }, [realtimeMonth]);
 
   const [creditStartDate, setCreditStartDate] = useState<string>(creditCycle.startDate);
   const [creditEndDate, setCreditEndDate] = useState<string>(creditCycle.endDate);
 
   useEffect(() => {
-    const c = getBillingCycleRange(realtimeMonth, 20, 19);
+    const c = getRealtimeBillingCycleRange(realtimeMonth, 20, 19);
     setCreditStartDate(c.startDate);
     setCreditEndDate(c.endDate);
   }, [realtimeMonth]);
@@ -554,9 +546,9 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     return { items, totalCredit, avgPerTransaction };
   }, [allRecords, creditStartDate, creditEndDate]);
 
-  // Opens an editable adjustment draft dated within the selected reconciliation cycle.
+  // Opens an editable adjustment draft dated today so reconciling early/late never shifts into wrong days.
   const handleRecordDiscrepancy = () => {
-    const draft = createReconcileDiscrepancyDraft(cumulativeReconcileStats.discrepancy, activeCreditReconcileCycle.endDate);
+    const draft = createReconcileDiscrepancyDraft(cumulativeReconcileStats.discrepancy, getTodayIsoDate());
     if (!draft) return;
     onOpenAddWithPreset({ sheetType: 'Expenses', ...draft });
   };
@@ -1118,7 +1110,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <button
                 type="button"
                 onClick={() => {
-                  const c = getBillingCycleRange(realtimeMonth, 26, 25);
+                  const c = getRealtimeBillingCycleRange(realtimeMonth, 26, 25);
                   setBeStartDate(c.startDate);
                   setBeEndDate(c.endDate);
                 }}
@@ -1342,7 +1334,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
               <button
                 type="button"
                 onClick={() => {
-                  const c = getBillingCycleRange(realtimeMonth, 20, 19);
+                  const c = getRealtimeBillingCycleRange(realtimeMonth, 20, 19);
                   setCreditStartDate(c.startDate);
                   setCreditEndDate(c.endDate);
                 }}

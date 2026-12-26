@@ -11,18 +11,49 @@ export interface KinloBankAccountsCardProps {
   creditCount: number;
   beRangeLabel: string;
   creditRangeLabel: string;
+  creditEndDate?: string;
   onReconcileClick?: () => void;
   className?: string;
 }
 
-function creditStatementStatus(rangeLabel: string): string | null {
-  const match = rangeLabel.match(/–\s*(\d{1,2})\/(\d{1,2})/);
-  if (!match) return null;
-  const now = new Date();
-  const closeDay = Number(match[1]);
-  const closeMonth = Number(match[2]);
-  const closeDate = new Date(now.getFullYear(), closeMonth - 1, closeDay);
-  const days = Math.ceil((closeDate.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
+export function creditStatementStatus(
+  rangeLabel: string,
+  creditEndDate?: string,
+  now: Date = new Date()
+): string | null {
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let closeDate: Date | null = null;
+
+  if (creditEndDate && /^\d{4}-\d{2}-\d{2}$/.test(creditEndDate)) {
+    const [y, m, d] = creditEndDate.split('-').map(Number);
+    closeDate = new Date(y, m - 1, d);
+  } else {
+    const fullMatch = rangeLabel.match(/(\d{1,2})\/(\d{1,2})\s*–\s*(\d{1,2})\/(\d{1,2})/);
+    if (fullMatch) {
+      const startMonth = Number(fullMatch[2]);
+      const closeDay = Number(fullMatch[3]);
+      const closeMonth = Number(fullMatch[4]);
+      let closeYear = now.getFullYear();
+      if (closeMonth < startMonth && now.getMonth() + 1 >= startMonth) {
+        closeYear += 1;
+      } else if (closeMonth > startMonth && now.getMonth() + 1 < startMonth) {
+        closeYear -= 1;
+      }
+      closeDate = new Date(closeYear, closeMonth - 1, closeDay);
+    } else {
+      const match = rangeLabel.match(/–\s*(\d{1,2})\/(\d{1,2})/);
+      if (!match) return null;
+      const closeDay = Number(match[1]);
+      const closeMonth = Number(match[2]);
+      let closeYear = now.getFullYear();
+      if (closeMonth === 1 && now.getMonth() === 11) {
+        closeYear += 1;
+      }
+      closeDate = new Date(closeYear, closeMonth - 1, closeDay);
+    }
+  }
+
+  const days = Math.round((closeDate.getTime() - todayMidnight.getTime()) / 86_400_000);
   if (days < 0 || days > 31) return null;
   return days === 0 ? 'Chốt hôm nay' : `Còn ${days} ngày chốt`;
 }
@@ -34,13 +65,17 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
   creditCount,
   beRangeLabel,
   creditRangeLabel,
+  creditEndDate,
   onReconcileClick,
   className = '',
 }) => {
   const beUsed = Math.max(0, beCorpAmount);
   const beProgress = Math.min(100, (beUsed / BE_CORP_ALLOWANCE) * 100);
   const beRemaining = BE_CORP_ALLOWANCE - beCorpAmount;
-  const creditStatus = useMemo(() => creditStatementStatus(creditRangeLabel), [creditRangeLabel]);
+  const creditStatus = useMemo(
+    () => creditStatementStatus(creditRangeLabel, creditEndDate),
+    [creditRangeLabel, creditEndDate]
+  );
 
   const openReconcile = () => onReconcileClick?.();
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { formatCurrency } from '../utils/csvParser';
 
@@ -58,6 +58,7 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
     return DEFAULT_LIVING_CATEGORIES;
   });
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -67,12 +68,36 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
     }
   }, [selected]);
 
+  useEffect(() => {
+    if (!isPickerOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setIsPickerOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setIsPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown, { passive: true });
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isPickerOpen]);
+
   const tracked = useMemo(
     () => sortDailyAllowanceCategories(allCategories.filter((item) => selected.includes(item.category))),
     [allCategories, selected]
   );
 
-  if (!period || tracked.length === 0) return null;
+  if (!period || allCategories.length === 0) return null;
   const money = (value: number) => isPrivate ? '•••••• ₫' : formatCurrency(value);
   const toggle = (category: string) => setSelected((previous) =>
     previous.includes(category) ? previous.filter((item) => item !== category) : [...previous, category]
@@ -84,9 +109,15 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
         <span className="min-w-0 truncate text-[11px] font-semibold text-slate-600 dark:text-slate-300">
           Định mức/ngày · {period.label}
         </span>
-        <div className="relative shrink-0">
-          <button type="button" onClick={() => setIsPickerOpen((open) => !open)} className="min-h-[32px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer" aria-label="Chọn danh mục định mức ngày">
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Chọn mục ({tracked.length}) <ChevronDown className="w-3 h-3" />
+        <div ref={pickerRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsPickerOpen((open) => !open)}
+            aria-expanded={isPickerOpen}
+            className="min-h-[32px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+            aria-label="Chọn danh mục định mức ngày"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" /> Chọn mục ({tracked.length}) <ChevronDown className={`w-3 h-3 transition-transform ${isPickerOpen ? 'rotate-180' : ''}`} />
           </button>
           {isPickerOpen && (
             <div className="absolute right-0 top-full z-20 mt-1 w-56 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-lg">
@@ -101,17 +132,23 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
           )}
         </div>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {tracked.map((item) => {
-          const allowance = getDailyAllowance(item.remaining, period.remainingDays);
-          const isOver = item.remaining <= 0;
-          return <button key={item.category} type="button" onClick={() => onSelectCategory?.(item.category)} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-left cursor-pointer hover:border-teal-400 dark:hover:border-teal-500">
-            <span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200">{item.category}</span>
-            <span className={`block truncate text-sm font-bold font-mono-tabular ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-teal-700 dark:text-teal-300'}`}>{isOver ? 'Vượt mức' : `${money(allowance)}/ngày`}</span>
-            <span className={`block truncate text-[10px] font-mono-tabular ${isOver ? 'text-rose-500' : 'text-slate-500 dark:text-slate-400'}`}>{isOver ? `Âm ${money(Math.abs(item.remaining))}` : `Còn ${money(item.remaining)}`}</span>
-          </button>;
-        })}
-      </div>
+      {tracked.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+          Chưa chọn danh mục theo dõi. Bấm <strong>Chọn mục</strong> ở góc phải để bật lại định mức chi tiêu mỗi ngày.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {tracked.map((item) => {
+            const allowance = getDailyAllowance(item.remaining, period.remainingDays);
+            const isOver = item.remaining <= 0;
+            return <button key={item.category} type="button" onClick={() => onSelectCategory?.(item.category)} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-left cursor-pointer hover:border-teal-400 dark:hover:border-teal-500">
+              <span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200">{item.category}</span>
+              <span className={`block truncate text-sm font-bold font-mono-tabular ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-teal-700 dark:text-teal-300'}`}>{isOver ? 'Vượt mức' : `${money(allowance)}/ngày`}</span>
+              <span className={`block truncate text-[10px] font-mono-tabular ${isOver ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{isOver ? `Âm ${money(Math.abs(item.remaining))}` : `Còn ${money(item.remaining)}`}</span>
+            </button>;
+          })}
+        </div>
+      )}
     </div>
   );
 });

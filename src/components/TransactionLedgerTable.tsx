@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { TransactionRecord } from '../types/finance';
 import { formatCurrency, formatNumberForSheet } from '../utils/csvParser';
+import { isBudgetTransferRecord } from '../utils/cycleUtils';
 import { CategoryBadge } from '../utils/categoryIcons';
 import { MultiCategoryPickerDropdown } from './MultiCategoryPickerDropdown';
 import { countCategories } from '../utils/categoryFilter';
@@ -400,7 +401,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
     for (const r of filteredRecords) {
       if (r.sheetType === 'Income') {
         incomeSum += r.amount;
-      } else {
+      } else if (!isBudgetTransferRecord(r)) {
         expenseSum += r.amount;
         beCorp += r.beCorp;
         credit += r.credit;
@@ -458,7 +459,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                       </strong>
                     </>
                   )}
-                  {totals.beCorp > 0 && (
+                  {totals.beCorp !== 0 && (
                     <>
                       {' '}· BE Corp:{' '}
                       <strong className="font-mono-tabular text-amber-700 dark:text-amber-400">
@@ -466,7 +467,7 @@ export const TransactionLedgerTable: React.FC<TransactionLedgerTableProps> = Rea
                       </strong>
                     </>
                   )}
-                  {totals.credit > 0 && (
+                  {totals.credit !== 0 && (
                     <>
                       {' '}· Credit:{' '}
                       <strong className="font-mono-tabular text-indigo-700 dark:text-indigo-400">

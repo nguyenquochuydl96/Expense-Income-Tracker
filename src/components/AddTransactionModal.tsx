@@ -48,6 +48,7 @@ interface AddTransactionModalProps {
   initialPreset?: Partial<NewTransactionPayload> | null;
   allRecords: TransactionRecord[];
   onGoogleLogin?: () => Promise<void>;
+  onOpenSyncTab?: () => void;
   expensesTabName?: string;
   incomeTabName?: string;
 }
@@ -165,6 +166,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   initialPreset,
   onSaveTransfer,
   onGoogleLogin,
+  onOpenSyncTab,
   expensesTabName,
   incomeTabName,
 }) => {
@@ -247,7 +249,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         );
         setShowBeCorp(Boolean(initialPreset.beCorp));
         setShowCredit(Boolean(initialPreset.credit));
-        setNote(initialPreset.note || '');
+        setNote(initialPreset.note === 'TRANSFER_MODE' ? '' : (initialPreset.note || ''));
       } else {
         // Reset cleanly to default form with TODAY'S date and default category
         setIsoDate(getTodayIsoDate());
@@ -572,13 +574,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>Chưa kết nối Google Sheet (Dữ liệu sẽ lưu tạm trên máy).</span>
               </div>
-              {onGoogleLogin && (
+              {(onOpenSyncTab || onGoogleLogin) && (
                 <button
                   type="button"
-                  onClick={onGoogleLogin}
-                  className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-md text-[11px] shrink-0 transition-colors"
+                  onClick={onOpenSyncTab || onGoogleLogin}
+                  className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-md text-[11px] shrink-0 transition-colors cursor-pointer"
                 >
-                  Đăng nhập để đồng bộ
+                  {onOpenSyncTab ? 'Mở tab Đồng bộ' : 'Đăng nhập để đồng bộ'}
                 </button>
               )}
             </div>
@@ -712,361 +714,377 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex flex-col gap-4">
-          {/* Category chips and selector */}
-          <div className="order-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Ngày giao dịch
-              </label>
-              <input
-                type="date"
-                value={isoDate}
-                onChange={(e) => setIsoDate(e.target.value)}
-                required
-                className="w-full px-3 py-2 text-base sm:text-sm font-mono-tabular border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {sheetType === 'Expenses' ? 'Danh mục chi tiêu' : 'Mục đích thu nhập / Ngân sách'}
-                </label>
-              </div>
-
-              {/* Quick 1-tap Category Chips for common expenses */}
-              {sheetType === 'Expenses' && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 mb-1.5 no-scrollbar touch-pan-x">
-                  {QUICK_EXPENSE_CHIPS.map((chip) => {
-                    const isSelected = category === chip;
-                    return (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => setCategory(chip)}
-                        className={`min-h-[32px] px-2.5 py-1 text-xs rounded-full border transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60 ${
-                          isSelected
-                            ? 'bg-teal-600 text-white font-bold border-teal-600 shadow-xs dark:bg-teal-500 dark:border-teal-500'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-                        }`}
-                      >
-                        <span>{chip}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-              >
+            <div className="space-y-4">
+              {/* Row 1: Amount first for fast one-hand entry (natural DOM & Tab order) */}
+              <div>
                 {sheetType === 'Expenses' ? (
-                  <>
-                    {EXPENSE_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                    <option value="__CUSTOM__">+ Nhập danh mục khác...</option>
-                  </>
+                  /* Khi là Chi tiêu: Số tiền chi rộng toàn hàng trên, BE Corp & Credit 2 cột rộng rãi bên dưới */
+                  <div className="space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          Số tiền chi (₫) <span className="text-rose-600">*</span>
+                        </label>
+                        {parsedAmount !== 0 && (
+                          <span className="text-[11px] font-mono-tabular font-semibold text-rose-600 dark:text-rose-400">
+                            = {formatNumberForSheet(parsedAmount, false, true)} ₫
+                          </span>
+                        )}
+                      </div>
+                      <MoneyCalculatorInput
+                        value={amountStr}
+                        onChange={handleAmountChange}
+                        placeholder="VD: 50,000"
+                        theme="rose"
+                        size="md"
+                        allowNegative={true}
+                        required
+                        autoFocus
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (showBeCorp) {
+                            setShowBeCorp(false);
+                            setBeCorpStr('');
+                            syncedAmountSourceRef.current = 'none';
+                          } else {
+                            setShowBeCorp(true);
+                          }
+                        }}
+                        className={`min-h-[36px] rounded-full border px-3 text-xs font-bold cursor-pointer ${showBeCorp ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}
+                      >
+                        BE Corp {showBeCorp ? '✓' : '+'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (showCredit) {
+                            setShowCredit(false);
+                            setCreditStr('');
+                            syncedAmountSourceRef.current = 'none';
+                          } else {
+                            setShowCredit(true);
+                          }
+                        }}
+                        className={`min-h-[36px] rounded-full border px-3 text-xs font-bold cursor-pointer ${showCredit ? 'bg-indigo-100 border-indigo-400 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}
+                      >
+                        Credit {showCredit ? '✓' : '+'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {showBeCorp && <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1 min-w-0">
+                            <span className="shrink-0">BE Corp</span>
+                            <span className="text-[10px] text-amber-600/80 dark:text-amber-400/70 font-normal truncate">
+                              (→ tự điền chi)
+                            </span>
+                          </label>
+                          {parsedAmount !== 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBeCorpStr(
+                                  parsedBeCorp === parsedAmount
+                                    ? ''
+                                    : formatNumberForSheet(parsedAmount, false, true)
+                                )
+                              }
+                              className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline font-medium shrink-0"
+                            >
+                              {parsedBeCorp === parsedAmount ? 'Xóa' : '= Số tiền'}
+                            </button>
+                          )}
+                        </div>
+                        <MoneyCalculatorInput
+                          value={beCorpStr}
+                          onChange={handleBeCorpChange}
+                          placeholder="Để trống nếu không"
+                          theme="amber"
+                          size="md"
+                          allowNegative={true}
+                        />
+                      </div>}
+
+                      {showCredit && <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1 min-w-0">
+                            <span className="shrink-0">Quẹt thẻ Credit</span>
+                            <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/70 font-normal truncate">
+                              (→ tự điền chi)
+                            </span>
+                          </label>
+                          {parsedAmount !== 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCreditStr(
+                                  parsedCredit === parsedAmount
+                                    ? ''
+                                    : formatNumberForSheet(parsedAmount, false, true)
+                                )
+                              }
+                              className="text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline font-medium shrink-0"
+                            >
+                              {parsedCredit === parsedAmount ? 'Xóa' : '= Số tiền'}
+                            </button>
+                          )}
+                        </div>
+                        <MoneyCalculatorInput
+                          value={creditStr}
+                          onChange={handleCreditChange}
+                          placeholder="Để trống nếu không"
+                          theme="indigo"
+                          size="md"
+                          allowNegative={true}
+                        />
+                      </div>}
+                    </div>
+                  </div>
                 ) : (
-                  <>
-                    <optgroup label="💼 Thu nhập chung (Chia theo % cho các ngân sách)">
-                      {INCOME_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="🎯 Dành riêng cho 1 mục (Cộng thẳng 100% vào Budget mục đó)">
-                      {EXPENSE_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat} (Thưởng / Dành riêng)
-                        </option>
-                      ))}
-                    </optgroup>
-                    <option value="__CUSTOM__">+ Nhập danh mục khác...</option>
-                  </>
-                )}
-              </select>
-              {category === '__CUSTOM__' && (
-                <input
-                  type="text"
-                  placeholder="Nhập tên danh mục..."
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value)}
-                  className="mt-2 w-full px-3 py-1.5 text-base sm:text-sm border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-600"
-                />
-              )}
-
-              {sheetType === 'Income' && EXPENSE_CATEGORIES.includes(category as any) && (
-                <div className="mt-1.5 p-2 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/70 rounded-lg flex items-start gap-1.5 text-[11px] text-teal-900 dark:text-teal-200">
-                  <span className="shrink-0 text-xs">🎯</span>
-                  <span>
-                    Khoản này sẽ <strong>cộng thẳng 100%</strong> vào ngân sách của danh mục <strong>{category}</strong>, không chia cho các mục khác.
-                  </span>
-                </div>
-              )}
-              {sheetType === 'Income' && !EXPENSE_CATEGORIES.includes(category as any) && category !== '__CUSTOM__' && (
-                <div className="mt-1 text-[11px] text-slate-500 flex items-center gap-1">
-                  <span>💼</span>
-                  <span>Thu nhập chung: Sẽ chia theo tỷ lệ % cho tất cả ngân sách trong tháng.</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Row 2: Purchase Item with Autocomplete */}
-          <div className="relative">
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {sheetType === 'Expenses' ? 'Nội dung chi tiêu' : 'Nội dung khoản thu'}
-              </label>
-              {filteredSuggestions.length > 0 && (
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-                  <span>
-                    Gợi ý theo mục:{' '}
-                    <strong className="text-teal-600 dark:text-teal-400">
-                      {category === '__CUSTOM__' ? customCategory || 'Khác' : category}
-                    </strong>
-                  </span>
-                </span>
-              )}
-            </div>
-            <input
-              type="text"
-              placeholder={
-                category === 'Tiết kiệm'
-                  ? 'VD: Gửi tiết kiệm VPBank, Tích lũy online...'
-                  : sheetType === 'Expenses'
-                    ? `VD: Nhập nội dung chi cho ${category}...`
-                    : `VD: Nhập nội dung khoản thu cho ${category}...`
-              }
-              value={purchaseItem}
-              onFocus={() => setShowSuggestions(true)}
-              onBlur={() => {
-                if (blurTimerRef.current !== null) {
-                  clearTimeout(blurTimerRef.current);
-                }
-                blurTimerRef.current = window.setTimeout(() => {
-                  setShowSuggestions(false);
-                }, 200);
-              }}
-              onChange={(e) => setPurchaseItem(e.target.value)}
-              className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-            />
-
-            {showSuggestions && filteredSuggestions.length > 0 && (
-              <div className="absolute z-20 left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 max-h-56 overflow-y-auto">
-                <div className="px-3 py-1.5 text-[11px] text-slate-400 dark:text-slate-400 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                  <span>
-                    Gợi ý cho danh mục{' '}
-                    <strong className="text-teal-600 dark:text-teal-400">
-                      {category === '__CUSTOM__' ? customCategory || 'Khác' : category}
-                    </strong>
-                    :
-                  </span>
-                  <span className="text-[10px] text-slate-400 italic">
-                    (chỉ điền tên món · {filteredSuggestions.length})
-                  </span>
-                </div>
-                {filteredSuggestions.map((s) => (
-                  <button
-                    key={`${s.category}-${s.item}`}
-                    type="button"
-                    onClick={() => applySuggestion(s)}
-                    className="w-full px-3 py-2 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-700/60 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                  >
-                    <div className="truncate flex items-center gap-1.5">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">{s.item}</span>
-                      {s.count > 0 ? (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
-                          {s.count} lần
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400">
-                          phổ biến
+                  /* Khi là Thu nhập: CHỈ CẦN 1 Ô SỐ TIỀN THU NHẬP (ẨN HOÀN TOÀN BE CORP VÀ CREDIT) */
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Số tiền thu nhập (₫) <span className="text-emerald-600">*</span>
+                      </label>
+                      {parsedAmount !== 0 && (
+                        <span className="text-[11px] font-mono-tabular font-semibold text-emerald-700 dark:text-emerald-400">
+                          = {formatNumberForSheet(parsedAmount, false, true)} ₫
                         </span>
                       )}
                     </div>
-                    {s.lastAmount > 0 && (
-                      <span
-                        className="font-mono-tabular text-slate-500 dark:text-slate-400 shrink-0 text-[11px]"
-                        title="Giá lần gần nhất (chỉ để tham khảo, không tự điền vào ô tiền)"
-                      >
-                        ~{formatNumberForSheet(s.lastAmount)} ₫
-                      </span>
-                    )}
-                  </button>
-                ))}
+                    <MoneyCalculatorInput
+                      value={amountStr}
+                      onChange={(val) => setAmountStr(val)}
+                      placeholder="VD: 25,000,000"
+                      theme="emerald"
+                      size="lg"
+                      required
+                      autoFocus
+                      inputClassName="text-emerald-800 font-bold"
+                    />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Amount is first for one-hand expense/income entry. */}
-          <div className="order-1">
-          {sheetType === 'Expenses' ? (
-            /* Khi là Chi tiêu: Số tiền chi rộng toàn hàng trên, BE Corp & Credit 2 cột rộng rãi bên dưới */
-            <div className="space-y-3">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Số tiền chi (₫) <span className="text-rose-600">*</span>
+              {/* Row 2: Date & Category chips/selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Ngày giao dịch
                   </label>
-                  {parsedAmount !== 0 && (
-                    <span className="text-[11px] font-mono-tabular font-semibold text-rose-600 dark:text-rose-400">
-                      = {formatNumberForSheet(parsedAmount, false, true)} ₫
+                  <input
+                    type="date"
+                    value={isoDate}
+                    onChange={(e) => setIsoDate(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 text-base sm:text-sm font-mono-tabular border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {sheetType === 'Expenses' ? 'Danh mục chi tiêu' : 'Mục đích thu nhập / Ngân sách'}
+                    </label>
+                  </div>
+
+                  {/* Quick 1-tap Category Chips for common expenses */}
+                  {sheetType === 'Expenses' && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 mb-1.5 no-scrollbar touch-pan-x">
+                      {QUICK_EXPENSE_CHIPS.map((chip) => {
+                        const isSelected = category === chip;
+                        return (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => setCategory(chip)}
+                            className={`min-h-[32px] px-2.5 py-1 text-xs rounded-full border transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 active:scale-95 focus-visible:ring-2 focus-visible:ring-teal-500/60 ${
+                              isSelected
+                                ? 'bg-teal-600 text-white font-bold border-teal-600 shadow-xs dark:bg-teal-500 dark:border-teal-500'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            <span>{chip}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                  >
+                    {sheetType === 'Expenses' ? (
+                      <>
+                        {EXPENSE_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                        <option value="__CUSTOM__">+ Nhập danh mục khác...</option>
+                      </>
+                    ) : (
+                      <>
+                        <optgroup label="💼 Thu nhập chung (Chia theo % cho các ngân sách)">
+                          {INCOME_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="🎯 Dành riêng cho 1 mục (Cộng thẳng 100% vào Budget mục đó)">
+                          {EXPENSE_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat} (Thưởng / Dành riêng)
+                            </option>
+                          ))}
+                        </optgroup>
+                        <option value="__CUSTOM__">+ Nhập danh mục khác...</option>
+                      </>
+                    )}
+                  </select>
+                  {category === '__CUSTOM__' && (
+                    <input
+                      type="text"
+                      placeholder="Nhập tên danh mục..."
+                      value={customCategory}
+                      onChange={(e) => setCustomCategory(e.target.value)}
+                      className="mt-2 w-full px-3 py-1.5 text-base sm:text-sm border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-600"
+                    />
+                  )}
+
+                  {sheetType === 'Income' && EXPENSE_CATEGORIES.includes(category as any) && (
+                    <div className="mt-1.5 p-2 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/70 rounded-lg flex items-start gap-1.5 text-[11px] text-teal-900 dark:text-teal-200">
+                      <span className="shrink-0 text-xs">🎯</span>
+                      <span>
+                        Khoản này sẽ <strong>cộng thẳng 100%</strong> vào ngân sách của danh mục <strong>{category}</strong>, không chia cho các mục khác.
+                      </span>
+                    </div>
+                  )}
+                  {sheetType === 'Income' && !EXPENSE_CATEGORIES.includes(category as any) && category !== '__CUSTOM__' && (
+                    <div className="mt-1 text-[11px] text-slate-500 flex items-center gap-1">
+                      <span>💼</span>
+                      <span>Thu nhập chung: Sẽ chia theo tỷ lệ % cho tất cả ngân sách trong tháng.</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Row 3: Purchase Item with Autocomplete */}
+              <div className="relative">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {sheetType === 'Expenses' ? 'Nội dung chi tiêu' : 'Nội dung khoản thu'}
+                  </label>
+                  {filteredSuggestions.length > 0 && (
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+                      <span>
+                        Gợi ý theo mục:{' '}
+                        <strong className="text-teal-600 dark:text-teal-400">
+                          {category === '__CUSTOM__' ? customCategory || 'Khác' : category}
+                        </strong>
+                      </span>
                     </span>
                   )}
                 </div>
-                <MoneyCalculatorInput
-                  value={amountStr}
-                  onChange={handleAmountChange}
-                  placeholder="VD: 50,000"
-                  theme="rose"
-                  size="md"
-                  allowNegative={true}
-                  required
-                  autoFocus
+                <input
+                  type="text"
+                  placeholder={
+                    category === 'Tiết kiệm'
+                      ? 'VD: Gửi tiết kiệm VPBank, Tích lũy online...'
+                      : sheetType === 'Expenses'
+                        ? `VD: Nhập nội dung chi cho ${category}...`
+                        : `VD: Nhập nội dung khoản thu cho ${category}...`
+                  }
+                  value={purchaseItem}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => {
+                    if (blurTimerRef.current !== null) {
+                      clearTimeout(blurTimerRef.current);
+                    }
+                    blurTimerRef.current = window.setTimeout(() => {
+                      setShowSuggestions(false);
+                    }, 200);
+                  }}
+                  onChange={(e) => setPurchaseItem(e.target.value)}
+                  className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                />
+
+                {showSuggestions && filteredSuggestions.length > 0 && (
+                  <div className="absolute z-20 left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 max-h-56 overflow-y-auto">
+                    <div className="px-3 py-1.5 text-[11px] text-slate-400 dark:text-slate-400 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                      <span>
+                        Gợi ý cho danh mục{' '}
+                        <strong className="text-teal-600 dark:text-teal-400">
+                          {category === '__CUSTOM__' ? customCategory || 'Khác' : category}
+                        </strong>
+                        :
+                      </span>
+                      <span className="text-[10px] text-slate-400 italic">
+                        (chỉ điền tên món · {filteredSuggestions.length})
+                      </span>
+                    </div>
+                    {filteredSuggestions.map((s) => (
+                      <button
+                        key={`${s.category}-${s.item}`}
+                        type="button"
+                        onClick={() => applySuggestion(s)}
+                        className="w-full px-3 py-2 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-700/60 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <div className="truncate flex items-center gap-1.5">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">{s.item}</span>
+                          {s.count > 0 ? (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
+                              {s.count} lần
+                            </span>
+                          ) : (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400">
+                              phổ biến
+                            </span>
+                          )}
+                        </div>
+                        {s.lastAmount > 0 && (
+                          <span
+                            className="font-mono-tabular text-slate-500 dark:text-slate-400 shrink-0 text-[11px]"
+                            title="Giá lần gần nhất (chỉ để tham khảo, không tự điền vào ô tiền)"
+                          >
+                            ~{formatNumberForSheet(s.lastAmount)} ₫
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Row 4: Ghi chú */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Ghi chú thêm (không bắt buộc)
+                </label>
+                <input
+                  type="text"
+                  placeholder="VD: Mua chung với bạn, tiền thưởng dự án..."
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  className="w-full px-3 py-2 text-base sm:text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-600"
                 />
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setShowBeCorp((shown) => {
-                  if (shown) {
-                    setBeCorpStr('');
-                    syncedAmountSourceRef.current = 'none';
-                  }
-                  return !shown;
-                })} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showBeCorp ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>BE Corp {showBeCorp ? '✓' : '+'}</button>
-                <button type="button" onClick={() => setShowCredit((shown) => {
-                  if (shown) {
-                    setCreditStr('');
-                    syncedAmountSourceRef.current = 'none';
-                  }
-                  return !shown;
-                })} className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${showCredit ? 'bg-indigo-100 border-indigo-400 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>Credit {showCredit ? '✓' : '+'}</button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {showBeCorp && <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1 min-w-0">
-                      <span className="shrink-0">BE Corp</span>
-                      <span className="text-[10px] text-amber-600/80 dark:text-amber-400/70 font-normal truncate">
-                        (→ tự điền chi)
-                      </span>
-                    </label>
-                    {parsedAmount !== 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBeCorpStr(
-                            parsedBeCorp === parsedAmount
-                              ? ''
-                              : formatNumberForSheet(parsedAmount, false, true)
-                          )
-                        }
-                        className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline font-medium shrink-0"
-                      >
-                        {parsedBeCorp === parsedAmount ? 'Xóa' : '= Số tiền'}
-                      </button>
-                    )}
-                  </div>
-                  <MoneyCalculatorInput
-                    value={beCorpStr}
-                    onChange={handleBeCorpChange}
-                    placeholder="Để trống nếu không"
-                    theme="amber"
-                    size="md"
-                    allowNegative={true}
-                  />
-                </div>}
-
-                {showCredit && <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="text-xs font-semibold text-indigo-800 dark:text-indigo-400 flex items-center gap-1 min-w-0">
-                      <span className="shrink-0">Quẹt thẻ Credit</span>
-                      <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/70 font-normal truncate">
-                        (→ tự điền chi)
-                      </span>
-                    </label>
-                    {parsedAmount !== 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCreditStr(
-                            parsedCredit === parsedAmount
-                              ? ''
-                              : formatNumberForSheet(parsedAmount, false, true)
-                          )
-                        }
-                        className="text-[11px] text-indigo-700 dark:text-indigo-400 hover:underline font-medium shrink-0"
-                      >
-                        {parsedCredit === parsedAmount ? 'Xóa' : '= Số tiền'}
-                      </button>
-                    )}
-                  </div>
-                  <MoneyCalculatorInput
-                    value={creditStr}
-                    onChange={handleCreditChange}
-                    placeholder="Để trống nếu không"
-                    theme="indigo"
-                    size="md"
-                    allowNegative={true}
-                  />
-                </div>}
-              </div>
-            </div>
-          ) : (
-            /* Khi là Thu nhập: CHỈ CẦN 1 Ô SỐ TIỀN THU NHẬP (ẨN HOÀN TOÀN BE CORP VÀ CREDIT) */
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Số tiền thu nhập (₫) <span className="text-emerald-600">*</span>
-                </label>
-                {parsedAmount !== 0 && (
-                  <span className="text-[11px] font-mono-tabular font-semibold text-emerald-700 dark:text-emerald-400">
-                    = {formatNumberForSheet(parsedAmount, false, true)} ₫
-                  </span>
-                )}
-              </div>
-              <MoneyCalculatorInput
-                value={amountStr}
-                onChange={(val) => setAmountStr(val)}
-                placeholder="VD: 25,000,000"
-                theme="emerald"
-                size="lg"
-                required
-                inputClassName="text-emerald-800 font-bold"
-              />
-            </div>
-          )}
-          </div>
-
-          {/* Row 4: Ghi chú */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Ghi chú thêm (không bắt buộc)
-            </label>
-            <input
-              type="text"
-              placeholder="VD: Mua chung với bạn, tiền thưởng dự án..."
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full px-3 py-2 text-base sm:text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-teal-600"
-            />
-          </div>
-
-          {errorMsg && (
-            <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-xs text-rose-700 dark:text-rose-300 font-medium">
-              {errorMsg}
-            </div>
-          )}
-
+              {errorMsg && (
+                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-xs text-rose-700 dark:text-rose-300 font-medium">
+                  {errorMsg}
+                </div>
+              )}
             </div>
           )}
 

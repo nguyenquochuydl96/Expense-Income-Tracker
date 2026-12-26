@@ -184,7 +184,7 @@ export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Pro
       return amt !== 0 || be !== 0 || cr !== 0 || (item !== '' && item !== '(Không ghi nội dung)') || cat !== '' || note !== '';
     })
     .map((r: any, idx: number) => ({ r, idx, parsedDate: parseDateString(r.purchaseDate) }))
-    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate)
+    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate && !parsedDate.invalidDate)
     .map(({ r, idx, parsedDate }: any) => {
       const rawTxId = (r.txId || r.id || '').trim();
       const rowIdx = r.rowIndex || idx + 2;
@@ -217,7 +217,7 @@ export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Pro
       return amt !== 0 || (item !== '' && item !== '(Không ghi nội dung)') || cat !== '' || note !== '';
     })
     .map((r: any, idx: number) => ({ r, idx, parsedDate: parseDateString(r.purchaseDate) }))
-    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate)
+    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate && !parsedDate.invalidDate)
     .map(({ r, idx, parsedDate }: any) => {
       const rawTxId = (r.txId || r.id || '').trim();
       const rowIdx = r.rowIndex || idx + 2;
@@ -243,7 +243,7 @@ export async function appsScriptSyncAll(webAppUrl: string, apiKey?: string): Pro
 
   const budgetTransfers: BudgetTransferRecord[] = (res.budgetTransfers || [])
     .map((t: any, idx: number) => ({ t, idx, parsedDate: parseDateString(t.date) }))
-    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate)
+    .filter(({ parsedDate }: any) => !parsedDate.invalidExplicitDate && !parsedDate.invalidDate)
     .map(({ t, idx, parsedDate }: any) => {
       const rawTxId = (t.txId || t.id || '').trim();
       const rowIdx = t.rowIndex || idx + 2;

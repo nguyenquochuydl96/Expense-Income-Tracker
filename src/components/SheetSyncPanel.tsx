@@ -262,7 +262,10 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
                       Xóa mã cũ trong <code>Code.gs</code> và dán mã nguồn từ tệp <code className="font-mono text-emerald-800 dark:text-emerald-300 font-semibold">apps-script/Code.gs</code>.
                     </li>
                     <li>
-                      Bấm nút xanh <strong>Triển khai (Deploy)</strong> ở góc trên bên phải ➔ chọn <strong>Tùy chọn triển khai mới (New deployment)</strong>.
+                      Vào bánh răng <strong>Cài đặt dự án (Project Settings)</strong> ➔ mục <strong>Thuộc tính tập lệnh (Script properties)</strong> ➔ thêm thuộc tính tên <code>API_SECRET_KEY</code> với giá trị ngẫu nhiên tối thiểu <strong>32 ký tự</strong> (có thể bấm nút <em>Tạo khóa mạnh</em> bên dưới rồi dán vào).
+                    </li>
+                    <li>
+                      Bấm nút xanh <strong>Triển khai (Deploy)</strong> ở góc trên bên phải ➔ chọn <strong>Tùy chọn triển khai mới (New deployment)</strong> (hoặc <em>Quản lý triển khai ➔ Phiên bản mới</em> khi cập nhật).
                     </li>
                     <li>
                       Chọn loại bánh răng: <strong>Ứng dụng web (Web app)</strong>.
@@ -328,7 +331,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
                           type="button"
                           onClick={handleGenerateStrongKey}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-700 cursor-pointer"
-                          title="Tạo chuỗi bí mật ngẫu nhiên 36 ký tự để dán vào Code.gs"
+                          title="Tạo chuỗi bí mật ngẫu nhiên 36 ký tự để dán vào Project Settings → Script properties → API_SECRET_KEY"
                         >
                           <Wand2 className="w-3 h-3 text-emerald-600" />
                           <span>Tạo khóa mạnh</span>
@@ -349,7 +352,7 @@ export const SheetSyncPanel: React.FC<SheetSyncPanelProps> = React.memo(({
                       <Key className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type={showApiKey ? 'text' : 'password'}
-                        placeholder="Nhập API_SECRET_KEY khớp với CONFIG.API_SECRET_KEY trong Code.gs..."
+                        placeholder="Nhập API_SECRET_KEY khớp với Script Properties trong Apps Script..."
                         value={webAppKeyInput}
                         onChange={(e) => setWebAppKeyInput(e.target.value)}
                         className="w-full pl-8 pr-9 py-2 text-base sm:text-xs font-mono border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 focus:outline-none focus:border-emerald-600 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"

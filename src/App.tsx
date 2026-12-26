@@ -42,6 +42,7 @@ import {
 } from './types/finance';
 import {
   buildItemSuggestions,
+  buildTransactionsCsvExport,
   formatCurrency,
   formatNumberForSheet,
   parseAttachedExpenseCsv,
@@ -78,15 +79,19 @@ import {
   type AppsScriptWalletPatch,
 } from './services/appsScriptService';
 import {
+  applyPendingOverlaysToSheetRecords,
   buildRowSignature,
   generateTxId,
   isSyncConflictError,
   mergeBudgetTransfersOnSync,
   discardPendingOperation,
   enqueuePendingOperation,
+  enqueueWalletPendingOperation,
   replayPendingOperations,
   resetFailedOperationsToPending,
   rollbackDeletedRecord,
+  rollbackEditedRecord,
+  sanitizeWalletPatch,
   type PendingOperation,
 } from './utils/syncStateUtils';
 import type { NewTransactionPayload } from './components/AddTransactionModal';
@@ -227,11 +232,14 @@ export default function App() {
   const [budgetTransfers, setBudgetTransfers] = useState<BudgetTransferRecord[]>(() => {
     try {
       const saved = localStorage.getItem(SAVED_BUDGET_TRANSFERS_KEY);
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
+      }
+      if (localStorage.getItem(SAVED_SHEET_RECORDS_KEY)) {
+        return [];
       }
     } catch {
       // fallback
@@ -464,14 +472,14 @@ export default function App() {
   }, [pendingOperations]);
 
   useEffect(() => {
-    if (budgetTransfers.length > 0) {
+    if (sheetRecords !== null || budgetTransfers.length > 0) {
       try {
         localStorage.setItem(SAVED_BUDGET_TRANSFERS_KEY, JSON.stringify(budgetTransfers));
       } catch (e) {
         console.warn('Cannot persist budgetTransfers', e);
       }
     }
-  }, [budgetTransfers]);
+  }, [budgetTransfers, sheetRecords]);
 
   useEffect(() => {
     try {
@@ -565,6 +573,38 @@ export default function App() {
       (operation) => operation.status === 'conflict' || operation.status === 'failed'
     );
     if (!blocked) return;
+
+    const payload = blocked.payload as any;
+    if (blocked.kind === 'create') {
+      const targetId = payload?.record?.id || blocked.id.replace(/^create-/, '');
+      setLocalNewRecords((prev) => {
+        const next = prev.filter((r) => r.id !== targetId);
+        try {
+          localStorage.setItem(LOCAL_NEW_ROWS_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setSheetRecords((prev) => (prev ? prev.filter((r) => r.id !== targetId) : prev));
+    } else if (blocked.kind === 'transfer') {
+      const targetId = payload?.transfer?.id || blocked.id.replace(/^transfer-/, '');
+      setBudgetTransfers((prev) => {
+        const next = prev.filter((t) => t.id !== targetId);
+        try {
+          localStorage.setItem(SAVED_BUDGET_TRANSFERS_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    } else if (blocked.kind === 'delete' && payload?.target) {
+      setSheetRecords((prev) => rollbackDeletedRecord(prev, payload.target as TransactionRecord));
+    } else if ((blocked.kind === 'edit' || blocked.kind === 'move') && payload?.original) {
+      const orig = payload.original as TransactionRecord;
+      setSheetRecords((prev) => rollbackEditedRecord(prev, orig, orig.id));
+    } else if (blocked.kind === 'wallet') {
+      try {
+        localStorage.removeItem('heomeo_wallets_local_edited_v1');
+      } catch {}
+    }
+
     setPendingOperations((prev) => discardPendingOperation(prev, blocked.id));
     setSyncError(null);
     showToast('warning', 'Đã bỏ qua thao tác chờ lỗi. Dữ liệu Sheet sẽ được nạp lại ở lần đồng bộ tiếp theo.');
@@ -654,26 +694,32 @@ export default function App() {
     };
   }, [isUnlocked]);
 
-  // Idle auto-lock: automatically lock app after 15 minutes of inactivity (wipes RAM OAuth token, preserves Web App config)
+  const lastActivityTsRef = useRef<number>(Date.now());
+
+  // Idle auto-lock: automatically lock app after 15 minutes of inactivity (including after mobile/OS sleep via visibilitychange & focus)
   useEffect(() => {
     if (!isUnlocked) return;
 
     const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
     let timeoutId: number;
+    lastActivityTsRef.current = Date.now();
+
+    const performIdleLock = () => {
+      if (backgroundSyncTimerRef.current) {
+        clearTimeout(backgroundSyncTimerRef.current);
+        backgroundSyncTimerRef.current = null;
+      }
+      queuedAuthSyncRef.current = null;
+      isUnlockedRef.current = false;
+      lockDevice();
+      setAccessToken(null);
+      setIsUnlocked(false);
+    };
 
     const resetTimer = () => {
+      lastActivityTsRef.current = Date.now();
       window.clearTimeout(timeoutId);
-      timeoutId = window.setTimeout(() => {
-        if (backgroundSyncTimerRef.current) {
-          clearTimeout(backgroundSyncTimerRef.current);
-          backgroundSyncTimerRef.current = null;
-        }
-        queuedAuthSyncRef.current = null;
-        isUnlockedRef.current = false;
-        lockDevice();
-        setAccessToken(null);
-        setIsUnlocked(false);
-      }, IDLE_TIMEOUT_MS);
+      timeoutId = window.setTimeout(performIdleLock, IDLE_TIMEOUT_MS);
     };
 
     resetTimer();
@@ -684,6 +730,10 @@ export default function App() {
     let lastThrottledActivity = 0;
     const handleStreamActivity = () => {
       const now = Date.now();
+      if (now - lastActivityTsRef.current >= IDLE_TIMEOUT_MS) {
+        performIdleLock();
+        return;
+      }
       if (now - lastThrottledActivity >= 1500) {
         lastThrottledActivity = now;
         resetTimer();
@@ -691,8 +741,20 @@ export default function App() {
     };
 
     const handleDiscreteActivity = () => {
-      lastThrottledActivity = Date.now();
+      const now = Date.now();
+      if (now - lastActivityTsRef.current >= IDLE_TIMEOUT_MS) {
+        performIdleLock();
+        return;
+      }
+      lastThrottledActivity = now;
       resetTimer();
+    };
+
+    const handleResumeCheck = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (Date.now() - lastActivityTsRef.current >= IDLE_TIMEOUT_MS) {
+        performIdleLock();
+      }
     };
 
     discreteEvents.forEach((event) => {
@@ -701,6 +763,8 @@ export default function App() {
     streamEvents.forEach((event) => {
       window.addEventListener(event, handleStreamActivity, { passive: true });
     });
+    document.addEventListener('visibilitychange', handleResumeCheck);
+    window.addEventListener('focus', handleResumeCheck);
 
     return () => {
       window.clearTimeout(timeoutId);
@@ -710,6 +774,8 @@ export default function App() {
       streamEvents.forEach((event) => {
         window.removeEventListener(event, handleStreamActivity);
       });
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+      window.removeEventListener('focus', handleResumeCheck);
     };
   }, [isUnlocked]);
 
@@ -829,7 +895,7 @@ export default function App() {
     return (
       selectedMonths.length === 0 ||
       selectedMonths.includes('ALL') ||
-      (availableMonths.length > 0 && selectedMonths.length >= availableMonths.length)
+      (availableMonths.length > 1 && selectedMonths.length >= availableMonths.length)
     );
   }, [selectedMonths, availableMonths]);
 
@@ -1342,40 +1408,51 @@ export default function App() {
             ? { ...transfer, syncedToSheet: true }
             : transfer
         ));
+        if (pendingReplay.completedIds.some((id) => id.startsWith('wallet'))) {
+          try {
+            localStorage.removeItem('heomeo_wallets_local_edited_v1');
+          } catch {}
+        }
       }
       const blockedPending = pendingReplay.remaining.filter((item) => item.status === 'conflict' || item.status === 'failed');
-      if (blockedPending.length > 0) {
+      const hasBlockedPending = blockedPending.length > 0;
+      const remainingOpIds = new Set(pendingReplay.remaining.map((item) => item.id));
+      if (hasBlockedPending) {
         setSyncError(`Có ${blockedPending.length} thao tác chờ chưa thể đồng bộ (${blockedPending[0].lastError || 'cần xử lý xung đột'}).`);
       } else if (pendingReplay.completedIds.length > 0) {
         setSyncError(null);
       }
 
       // --- 2. AUTO-PUSH LEGACY PENDING LOCAL TRANSACTIONS ---
-      // New durable queue operations already succeeded above; do not append them twice
-      // before React state/ref persistence catches up.
+      // Never bypass a blocked durable queue, and skip IDs already handled or tracked in pendingOperations.
       const replayedOperationIds = new Set(pendingReplay.completedIds);
       const pendingMap = new Map<string, TransactionRecord>();
-      (localNewRecordsRef.current || []).forEach((r) => {
-        if (!r.syncedToSheet && !replayedOperationIds.has(`create-${r.id}`)) pendingMap.set(r.id, r);
-      });
-      try {
-        const saved = localStorage.getItem(LOCAL_NEW_ROWS_KEY);
-        if (saved) {
-          const parsed: TransactionRecord[] = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((r) => {
-              if (!r.syncedToSheet && !replayedOperationIds.has(`create-${r.id}`)) pendingMap.set(r.id, r);
-            });
+      if (!hasBlockedPending) {
+        (localNewRecordsRef.current || []).forEach((r) => {
+          const opId = `create-${r.id}`;
+          if (!r.syncedToSheet && !replayedOperationIds.has(opId) && !remainingOpIds.has(opId)) pendingMap.set(r.id, r);
+        });
+        try {
+          const saved = localStorage.getItem(LOCAL_NEW_ROWS_KEY);
+          if (saved) {
+            const parsed: TransactionRecord[] = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((r) => {
+                const opId = `create-${r.id}`;
+                if (!r.syncedToSheet && !replayedOperationIds.has(opId) && !remainingOpIds.has(opId)) pendingMap.set(r.id, r);
+              });
+            }
           }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
+        (sheetRecordsRef.current || []).forEach((r) => {
+          const opId = `create-${r.id}`;
+          if (r.source === 'local_new' && !r.syncedToSheet && !replayedOperationIds.has(opId) && !remainingOpIds.has(opId)) {
+            pendingMap.set(r.id, r);
+          }
+        });
       }
-      (sheetRecordsRef.current || []).forEach((r) => {
-        if (r.source === 'local_new' && !r.syncedToSheet && !replayedOperationIds.has(`create-${r.id}`)) {
-          pendingMap.set(r.id, r);
-        }
-      });
 
       const pendingTransactions = Array.from(pendingMap.values());
       const pushedTxIds = new Set<string>();
@@ -1439,25 +1516,29 @@ export default function App() {
 
       // --- 3. AUTO-PUSH LEGACY PENDING BUDGET TRANSFERS ---
       const pendingTransfersMap = new Map<string, BudgetTransferRecord>();
-      (budgetTransfersRef.current || []).forEach((t) => {
-        if (t.source === 'local_new' && !t.syncedToSheet && !replayedOperationIds.has(`transfer-${t.id}`)) {
-          pendingTransfersMap.set(t.id, t);
-        }
-      });
-      try {
-        const savedBt = localStorage.getItem(SAVED_BUDGET_TRANSFERS_KEY);
-        if (savedBt) {
-          const parsedBt: BudgetTransferRecord[] = JSON.parse(savedBt);
-          if (Array.isArray(parsedBt)) {
-            parsedBt.forEach((t) => {
-              if (t.source === 'local_new' && !t.syncedToSheet && !replayedOperationIds.has(`transfer-${t.id}`)) {
-                pendingTransfersMap.set(t.id, t);
-              }
-            });
+      if (!hasBlockedPending) {
+        (budgetTransfersRef.current || []).forEach((t) => {
+          const opId = `transfer-${t.id}`;
+          if (t.source === 'local_new' && !t.syncedToSheet && !replayedOperationIds.has(opId) && !remainingOpIds.has(opId)) {
+            pendingTransfersMap.set(t.id, t);
           }
+        });
+        try {
+          const savedBt = localStorage.getItem(SAVED_BUDGET_TRANSFERS_KEY);
+          if (savedBt) {
+            const parsedBt: BudgetTransferRecord[] = JSON.parse(savedBt);
+            if (Array.isArray(parsedBt)) {
+              parsedBt.forEach((t) => {
+                const opId = `transfer-${t.id}`;
+                if (t.source === 'local_new' && !t.syncedToSheet && !replayedOperationIds.has(opId) && !remainingOpIds.has(opId)) {
+                  pendingTransfersMap.set(t.id, t);
+                }
+              });
+            }
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
 
       const pendingTransfers = Array.from(pendingTransfersMap.values());
@@ -1550,7 +1631,9 @@ export default function App() {
         liveTransfers = bt;
       }
 
-      setSheetRecords([...expensesRows, ...incomeRows]);
+      setSheetRecords(
+        applyPendingOverlaysToSheetRecords([...expensesRows, ...incomeRows], pendingReplay.remaining)
+      );
       if (checkTien) {
         setCheckTienData(checkTien);
       }
@@ -2129,9 +2212,8 @@ export default function App() {
       setDeletingTransaction(null);
     } catch (err: any) {
       const errMsg = err?.message || 'Không thể xóa giao dịch trên Google Sheet.';
-      // The optimistic removal shifted rows in this tab. Restore both the target and
-      // those row indices before retaining a retryable delete operation.
-      setSheetRecords((prev) => rollbackDeletedRecord(prev, originalSheetRecord || target));
+      // Keep the row deleted in UI while its pending delete remains armed in pendingOperations
+      // so UI never contradicts the pending queue (discarding the op restores the row cleanly).
       queuePendingOperation({
         id: `delete-${target.id}`,
         kind: 'delete',
@@ -2140,6 +2222,7 @@ export default function App() {
         payload: { target: originalSheetRecord || target },
         lastError: errMsg,
       });
+      setDeletingTransaction(null);
       setSyncError(`Xóa "${target.purchaseItem}" đang chờ đồng bộ: ${errMsg}`);
       showToast(
         'warning',
@@ -2155,10 +2238,12 @@ export default function App() {
   // Sync edited Check tiền wallets back to Google Sheet when connected & Check tiền tab exists
   const handleSyncWalletsToSheet = useCallback(
     async (wallets: AppsScriptWalletPayload, walletPatch?: AppsScriptWalletPatch) => {
-      const effectivePatch: AppsScriptWalletPatch = walletPatch || {
-        heo: wallets.heo,
-        meo: wallets.meo,
-      };
+      const effectivePatch: AppsScriptWalletPatch = sanitizeWalletPatch(
+        walletPatch || {
+          heo: wallets.heo,
+          meo: wallets.meo,
+        }
+      );
       // Optimistically update only edited wallet fields; never replace the other owner's cache.
       setCheckTienData((prev) => {
         if (!prev || !Array.isArray(prev.formattedRows)) return prev;
@@ -2178,16 +2263,9 @@ export default function App() {
       });
 
       const queueWalletPatch = (status: PendingOperation['status'] = 'pending', lastError?: string) => {
-        const ownerKey = effectivePatch.heo ? 'heo' : 'meo';
-        const fields = Object.keys(effectivePatch[ownerKey] || {}).sort().join('-') || 'all';
-        queuePendingOperation({
-          id: `wallet-${ownerKey}-${fields}`,
-          kind: 'wallet',
-          createdAt: Date.now(),
-          status,
-          payload: { wallets, walletPatch: effectivePatch },
-          lastError,
-        });
+        setPendingOperations((prev) =>
+          enqueueWalletPendingOperation(prev, wallets, effectivePatch, status, lastError)
+        );
       };
 
       const effectiveToken = accessToken || getStoredAccessToken() || '';
@@ -2322,43 +2400,14 @@ export default function App() {
     }
   };
 
-  // Export CSV
+  // Export CSV (all Income + Expenses rows with UTF-8 BOM & Note header)
   const handleExportCsv = () => {
-    const header = 'Purchase Date,Category,Purchase Item,Amount,BE Corp,Credit,\r\n';
-    const escapeCell = (val: string) => {
-      const text = String(val ?? '');
-      // Spreadsheet programs execute leading formula characters when opening CSV.
-      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-      if (safe.includes(',') || safe.includes('"') || safe.includes('\n')) {
-        return `"${safe.replace(/"/g, '""')}"`;
-      }
-      return safe;
-    };
-
-    const body = allRecords
-      .filter((r) => r.sheetType === 'Expenses')
-      .map((r) => {
-        const amt = formatNumberForSheet(r.amount, true, true);
-        const be = r.beCorp !== 0 ? formatNumberForSheet(r.beCorp, false, true) : '';
-        const cr = r.credit !== 0 ? formatNumberForSheet(r.credit, false, true) : '';
-        const note = r.note ? escapeCell(r.note) : '';
-        return [
-          escapeCell(r.purchaseDate),
-          escapeCell(r.category),
-          escapeCell(r.purchaseItem),
-          escapeCell(amt),
-          escapeCell(be),
-          escapeCell(cr),
-          note,
-        ].join(',');
-      })
-      .join('\r\n');
-
-    const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+    const csvContent = buildTransactionsCsvExport(allRecords);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Expenses_Export_${selectedMonth}.csv`;
+    a.download = `HeoMeo_Export_${selectedMonth}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2447,7 +2496,7 @@ export default function App() {
                   id: 'sync',
                   label: `Đồng bộ (${
                     sheetRecords && sheetRecords.length > 0
-                      ? accessToken
+                      ? accessToken || isAppsScriptUrl(sheetMeta?.spreadsheetId) || isAppsScriptUrl(spreadsheetInput)
                         ? 'Đã kết nối'
                         : 'Đã lưu máy'
                       : 'Chưa kết nối'
@@ -2661,7 +2710,7 @@ export default function App() {
             </button>
 
             {/* Quick Sync Sheet Button */}
-            {sheetMeta && accessToken ? (
+            {sheetMeta && (accessToken || isAppsScriptUrl(sheetMeta.spreadsheetId) || isAppsScriptUrl(spreadsheetInput)) ? (
               <button
                 type="button"
                 onClick={() => handleConnectAndSyncSheet(sheetMeta.spreadsheetId)}
@@ -2810,6 +2859,7 @@ export default function App() {
                         creditCount={0}
                         beRangeLabel={kpiStats.beRange.displayLabel}
                         creditRangeLabel={kpiStats.creditRange.displayLabel}
+                        creditEndDate={!isAllMonthsSelected && selectedMonths.length <= 1 ? kpiStats.creditRange.endDate : undefined}
                         onReconcileClick={() => setActiveTab('reconcile')}
                         className="h-full"
                       />
@@ -2844,6 +2894,7 @@ export default function App() {
                         creditCount={kpiStats.creditCount}
                         beRangeLabel={kpiStats.beRange.displayLabel}
                         creditRangeLabel={kpiStats.creditRange.displayLabel}
+                        creditEndDate={!isAllMonthsSelected && selectedMonths.length <= 1 ? kpiStats.creditRange.endDate : undefined}
                         onReconcileClick={() => setActiveTab('reconcile')}
                         className="h-full"
                       />
@@ -2926,6 +2977,7 @@ export default function App() {
                       checkTienData={checkTienData}
                       onEditTransaction={(tx) => setEditingTransaction(tx)}
                       onSyncWalletsToSheet={handleSyncWalletsToSheet}
+                      hasPendingWalletSync={pendingOperations.some((op) => op.kind === 'wallet')}
                       onShowToast={showToast}
                     />
                   </Suspense>
@@ -2975,7 +3027,10 @@ export default function App() {
             )}
             initialPreset={addModalPreset}
             allRecords={allRecords}
-            onGoogleLogin={handleGoogleLogin}
+            onOpenSyncTab={() => {
+              setIsAddModalOpen(false);
+              setActiveTab('sync');
+            }}
             expensesTabName={sheetMeta?.expensesTab || 'Expenses'}
             incomeTabName={sheetMeta?.incomeTab || 'Income'}
           />

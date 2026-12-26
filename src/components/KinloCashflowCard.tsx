@@ -33,7 +33,12 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
   className = '',
 }) => {
   const displayedAllocation = roundAllocationPercentages([livingExpense, savingsExpense, netBalance]);
-  const displayedSurplusRatio = income > 0 && netBalance >= 0 ? displayedAllocation[2] : Math.round((netBalance / Math.max(1, income)) * 100);
+  const hasIncome = income > 0;
+  const displayedSurplusRatio = hasIncome
+    ? netBalance >= 0
+      ? displayedAllocation[2]
+      : Math.round((netBalance / income) * 100)
+    : 0;
   const isHealthy = netBalance >= 0;
 
   return (
@@ -52,12 +57,19 @@ export const KinloCashflowCard: React.FC<KinloCashflowCardProps> = React.memo(({
           <div className="flex items-center gap-2">
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                isHealthy
+                !hasIncome && totalExpense > 0
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800'
+                  : isHealthy
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800'
                   : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800'
               }`}
             >
-              {isHealthy ? (
+              {!hasIncome ? (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>Chưa có thu nhập</span>
+                </>
+              ) : isHealthy ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="sm:hidden">An toàn · Dư {displayedSurplusRatio.toFixed(0)}%</span>

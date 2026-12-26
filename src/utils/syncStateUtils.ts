@@ -31,17 +31,160 @@ export interface PendingReplayResult {
 
 /**
  * Keeps one latest intent per operation id without reordering the queue.
- * A conflict stays queued until the users explicitly resolve it.
+ * For repeated offline edits/moves on the same transaction, preserves the
+ * earliest remote `original` baseline so replaying never triggers a self STALE_WRITE.
  */
 export function enqueuePendingOperation(
   queue: PendingOperation[],
   operation: PendingOperation
 ): PendingOperation[] {
-  const existingIndex = queue.findIndex((item) => item.id === operation.id);
+  const targetTxKey =
+    operation.kind === 'edit' || operation.kind === 'move'
+      ? operation.id.replace(/^(?:edit|move)-/, '')
+      : null;
+
+  const existingIndex = queue.findIndex((item) => {
+    if (item.id === operation.id) return true;
+    if (targetTxKey && (item.kind === 'edit' || item.kind === 'move')) {
+      return item.id.replace(/^(?:edit|move)-/, '') === targetTxKey;
+    }
+    return false;
+  });
+
   if (existingIndex === -1) return [...queue, operation];
+
+  const existing = queue[existingIndex];
   const next = [...queue];
+
+  if (
+    (operation.kind === 'edit' || operation.kind === 'move') &&
+    (existing.kind === 'edit' || existing.kind === 'move')
+  ) {
+    const baseOriginal = (existing.payload as any)?.original ?? (operation.payload as any)?.original;
+    const latestUpdated = (operation.payload as any)?.updated;
+    const isMove =
+      baseOriginal?.sheetType && latestUpdated?.sheetType
+        ? baseOriginal.sheetType !== latestUpdated.sheetType
+        : operation.kind === 'move';
+    next[existingIndex] = {
+      ...operation,
+      id: `${isMove ? 'move' : 'edit'}-${targetTxKey}`,
+      kind: isMove ? 'move' : 'edit',
+      createdAt: existing.createdAt,
+      payload: {
+        ...operation.payload,
+        original: baseOriginal,
+      },
+    };
+    return next;
+  }
+
   next[existingIndex] = operation;
   return next;
+}
+
+export interface WalletPatchShape {
+  heo?: Record<string, number | undefined>;
+  meo?: Record<string, number | undefined>;
+}
+
+/** Strips empty owner objects so editing only Mèo never attaches `{ heo: {} }`. */
+export function sanitizeWalletPatch<T extends WalletPatchShape>(patch?: T): T {
+  const clean: WalletPatchShape = {};
+  if (patch?.heo && Object.keys(patch.heo).length > 0) {
+    clean.heo = { ...patch.heo };
+  }
+  if (patch?.meo && Object.keys(patch.meo).length > 0) {
+    clean.meo = { ...patch.meo };
+  }
+  return clean as T;
+}
+
+/**
+ * Enqueues or deep-merges a pending Check tiền wallet patch into a single durable
+ * wallet operation, preventing offline edits across owners or fields from overwriting each other.
+ */
+export function enqueueWalletPendingOperation(
+  queue: PendingOperation[],
+  wallets: unknown,
+  walletPatch: WalletPatchShape,
+  status: PendingOperationStatus = 'pending',
+  lastError?: string,
+  createdAt: number = Date.now()
+): PendingOperation[] {
+  const cleanPatch = sanitizeWalletPatch(walletPatch);
+  const existingIndex = queue.findIndex((item) => item.kind === 'wallet');
+  if (existingIndex === -1) {
+    const ownerKeys = Object.keys(cleanPatch).sort().join('-') || 'all';
+    return [
+      ...queue,
+      {
+        id: `wallet-${ownerKeys}`,
+        kind: 'wallet',
+        createdAt,
+        status,
+        payload: { wallets, walletPatch: cleanPatch },
+        lastError,
+      },
+    ];
+  }
+
+  const existing = queue[existingIndex];
+  const existingPatch = sanitizeWalletPatch((existing.payload as any)?.walletPatch);
+  const mergedHeo = { ...(existingPatch.heo || {}), ...(cleanPatch.heo || {}) };
+  const mergedMeo = { ...(existingPatch.meo || {}), ...(cleanPatch.meo || {}) };
+  const mergedPatch: WalletPatchShape = {};
+  if (Object.keys(mergedHeo).length > 0) mergedPatch.heo = mergedHeo;
+  if (Object.keys(mergedMeo).length > 0) mergedPatch.meo = mergedMeo;
+  const ownerKeys = Object.keys(mergedPatch).sort().join('-') || 'all';
+
+  const next = [...queue];
+  next[existingIndex] = {
+    ...existing,
+    id: `wallet-${ownerKeys}`,
+    status,
+    lastError,
+    payload: {
+      ...(existing.payload || {}),
+      wallets,
+      walletPatch: mergedPatch,
+    },
+  };
+  return next;
+}
+
+/**
+ * Applies remaining queued local edit/move/delete overlays on top of freshly fetched
+ * remote sheet records so UI state never contradicts an armed pending queue.
+ */
+export function applyPendingOverlaysToSheetRecords(
+  remoteRecords: TransactionRecord[],
+  pendingQueue: PendingOperation[]
+): TransactionRecord[] {
+  if (!pendingQueue || pendingQueue.length === 0) return remoteRecords;
+  let result = [...remoteRecords];
+
+  for (const op of pendingQueue) {
+    if (op.kind === 'delete') {
+      const target = (op.payload as any)?.target as TransactionRecord | undefined;
+      if (!target) continue;
+      const targetTxId = target.txId || target.id;
+      result = result.filter((r) => r.id !== target.id && (r.txId || r.id) !== targetTxId);
+    } else if (op.kind === 'edit' || op.kind === 'move') {
+      const updated = (op.payload as any)?.updated as TransactionRecord | undefined;
+      const original = (op.payload as any)?.original as TransactionRecord | undefined;
+      if (!updated) continue;
+      const matchId = original?.id || updated.id;
+      const matchTxId = original?.txId || updated.txId || matchId;
+      result = result.map((r) =>
+        r.id === matchId || (r.txId || r.id) === matchTxId
+          ? { ...r, ...updated, rowIndex: r.rowIndex ?? updated.rowIndex }
+          : r
+      );
+    }
+  }
+
+  return result;
 }
 
 /** Removes one explicitly discarded blocked operation without touching later work. */
@@ -196,21 +339,9 @@ export function mergeBudgetTransfersOnSync(
     return true;
   });
 
-  if (safeLive.length > 0) {
-    return [...unsyncedLocal, ...safeLive];
-  }
-
-  // If the remote sheet returned no transfers (e.g. tab not yet created), preserve local/seed state
-  // while marking any successfully pushed items as synced.
-  if (pushedIds.size > 0) {
-    return safePrev.map((t) =>
-      pushedIds.has(t.id) || (t.txId && pushedIds.has(t.txId))
-        ? { ...t, syncedToSheet: true }
-        : t
-    );
-  }
-
-  return safePrev;
+  // Once a remote sheet sync succeeds (even with 0 rows on the Budget Transfers tab),
+  // discard all seed and previous remote records, keeping only unsynced local transfers.
+  return [...unsyncedLocal, ...safeLive];
 }
 
 /**

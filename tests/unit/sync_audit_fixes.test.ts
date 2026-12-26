@@ -648,6 +648,86 @@ describe('apps-script/Code.gs hardening & 2-way sync safety', () => {
     assert.equal(sheetsMap.get('Check tiền')!.rows[1][4], 111);
     assert.equal(sheetsMap.get('Check tiền')!.rows[1][5], 222);
   });
+
+  it('sanitizes/rejects formula-injected txId, keeps Income Col E out of note, and unifies Check tiền tab resolution', () => {
+    const { callPost, sheetsMap, sandbox } = createMockAppsScriptRuntime([
+      { name: 'Expenses', rows: [['Date', 'Cat', 'Item', 'Amount', 'BE', 'Credit', 'Note', 'txId']] },
+      {
+        name: 'Income',
+        rows: [
+          ['Date', 'Source', 'Description', 'Amount', 'Month', 'txId'],
+          ['10/01/2026', 'Lương Yes4All', 'Lương tháng 10', 30000000, '10/1/2026', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+        ],
+      },
+      { name: 'Budget Transfers', rows: [['Date', 'From', 'To', 'Amount', 'Desc', 'Month', 'txId']] },
+      { name: 'Monthly Overview', rows: [['Summary']] },
+      {
+        name: 'Check tiền 2026',
+        rows: [
+          ['', 'Owner', 'Cash', 'Bank', 'Momo', 'ZaloPay', 'Receivable'],
+          ['', 'Heo', 1000000, 2000000, 300000, 400000, 0],
+          ['', 'Mèo', 500000, 1500000, 200000, 100000, 0],
+        ],
+      },
+    ]);
+
+    // Dead CONFIG.API_SECRET_KEY must no longer exist in Code.gs
+    assert.equal('API_SECRET_KEY' in (sandbox.CONFIG || {}), false);
+
+    // Formula-injected txId must be rejected by allowlist & replaced with safe generated txId
+    const evilAppend = callPost({
+      action: 'appendTransaction',
+      tabName: 'Expenses',
+      txId: '=IMPORTXML("https://evil.example","//a")',
+      record: {
+        purchaseDate: '12/27/2026',
+        category: 'Ăn uống',
+        purchaseItem: '  =HYPERLINK("https://evil.example")',
+        amount: 55000,
+        note: '\n=1+1',
+        txId: '=IMPORTXML("https://evil.example","//a")',
+      },
+    });
+    assert.equal(evilAppend.success, true);
+    assert.match(String(evilAppend.txId), /^tx-/);
+    const writtenExp = sheetsMap.get('Expenses')!.rows[1];
+    assert.equal(writtenExp[2], `'  =HYPERLINK("https://evil.example")`);
+    assert.equal(writtenExp[6], `'\n=1+1`);
+    assert.match(String(writtenExp[7]), /^tx-/);
+    assert.equal(String(writtenExp[7]).startsWith('='), false);
+
+    // Formula-injected txId on Budget Transfers is also replaced with safe bt-...
+    const evilBt = callPost({
+      action: 'appendBudgetTransfer',
+      tabName: 'Budget Transfers',
+      txId: '+HYPERLINK("https://evil.example")',
+      transfer: { date: '12/27/2026', fromCategory: 'Ăn uống', toCategory: 'Du lịch', amount: 100000, description: 'Test' },
+    });
+    assert.equal(evilBt.success, true);
+    assert.match(String(evilBt.txId), /^bt-/);
+    assert.equal(String(sheetsMap.get('Budget Transfers')!.rows[1][6]).startsWith('+'), false);
+
+    // syncAll must NOT map Income Col E ('10/1/2026') into note
+    const syncRes = callPost({ action: 'syncAll' });
+    assert.equal(syncRes.success, true);
+    assert.equal(syncRes.income.length, 1);
+    assert.equal(syncRes.income[0].note, '');
+    assert.equal(syncRes.metadata.checkTienTab, 'Check tiền 2026');
+
+    // Unified resolver allows writing to discovered "Check tiền 2026" tab while still blocking Monthly Overview
+    const ctWrite = callPost({
+      action: 'updateCheckTienWallets',
+      tabName: syncRes.metadata.checkTienTab,
+      walletPatch: { meo: { cash: 999000 } },
+    });
+    assert.equal(ctWrite.success, true);
+    assert.equal(ctWrite.updated, true);
+    assert.equal(sheetsMap.get('Check tiền 2026')!.rows[2][2], 999000);
+    assert.equal(
+      callPost({ action: 'updateCheckTienWallets', tabName: 'Monthly Overview', walletPatch: { heo: { cash: 1 } } }).code,
+      'INVALID_TAB'
+    );
+  });
 });
 
 // ==================== 2. googleSheetsService.ts OAuth RANGES & INSERT_ROWS ====================

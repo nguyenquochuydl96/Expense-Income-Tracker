@@ -126,6 +126,8 @@ export interface ParsedDateResult {
   day: number;
   /** Set only for a recognized numeric date that names no real calendar day. */
   invalidExplicitDate?: true;
+  /** Set whenever input could not be parsed as a real date (including blank/summary rows). */
+  invalidDate?: true;
 }
 
 function isValidCalendarDate(year: number, month: number, day: number): boolean {
@@ -149,6 +151,7 @@ function invalidExplicitDateFallback(): ParsedDateResult {
     month,
     day,
     invalidExplicitDate: true,
+    invalidDate: true,
   };
 }
 
@@ -351,6 +354,7 @@ export function parseDateString(rawDate: string): ParsedDateResult {
     year: y,
     month: m,
     day: d,
+    invalidDate: true,
   };
 }
 
@@ -433,7 +437,7 @@ export function parseAttachedExpenseCsv(csvText: string): TransactionRecord[] {
     }
 
     const parsedDate = parseDateString(rawDate);
-    if (parsedDate.invalidExplicitDate) continue;
+    if (parsedDate.invalidExplicitDate || parsedDate.invalidDate) continue;
 
     records.push({
       id: `csv-Expenses-${i + 1}`,
@@ -519,4 +523,49 @@ export function formatMonthLabel(monthKey: string): string {
   if (monthKey === 'ALL') return 'Tất cả các tháng (T4 – T10/2026)';
   const [year, month] = monthKey.split('-');
   return `Tháng ${parseInt(month, 10)}/${year}`;
+}
+
+/**
+ * Builds an Excel-compatible UTF-8 BOM CSV export containing both Income and Expenses rows.
+ * Text columns neutralize spreadsheet formula injection (including leading whitespace/newlines),
+ * while valid numeric amounts (including negative refunds like -250000) stay true numeric values.
+ */
+export function buildTransactionsCsvExport(records: TransactionRecord[]): string {
+  const header = '\uFEFFType,Purchase Date,Category,Purchase Item,Amount,BE Corp,Credit,Note\r\n';
+
+  const escapeTextCell = (val: string | undefined): string => {
+    const text = String(val ?? '');
+    const safe = /^[\s]*[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
+    if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+      return `"${safe.replace(/"/g, '""')}"`;
+    }
+    return safe;
+  };
+
+  const formatNumericCell = (val: number, showZero: boolean): string => {
+    const num = Number(val);
+    if (!Number.isFinite(num) || (!showZero && num === 0)) return '';
+    return String(Math.round(num));
+  };
+
+  const body = records
+    .map((r) => {
+      const sheetLabel = r.sheetType === 'Income' ? 'Income' : 'Expenses';
+      const amt = formatNumericCell(r.amount, true);
+      const be = r.sheetType === 'Expenses' ? formatNumericCell(r.beCorp, false) : '';
+      const cr = r.sheetType === 'Expenses' ? formatNumericCell(r.credit, false) : '';
+      return [
+        escapeTextCell(sheetLabel),
+        escapeTextCell(r.purchaseDate),
+        escapeTextCell(r.category),
+        escapeTextCell(r.purchaseItem),
+        amt,
+        be,
+        cr,
+        escapeTextCell(r.note || ''),
+      ].join(',');
+    })
+    .join('\r\n');
+
+  return header + body;
 }

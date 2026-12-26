@@ -15,7 +15,10 @@ import {
   migrateAndPurgeLegacyPlaintextPin,
   STORAGE_KEY_APP_UNLOCKED,
   STORAGE_KEY_CUSTOM_PIN_HASH,
+  STORAGE_KEY_FAILED_ATTEMPTS,
+  STORAGE_KEY_LOCKOUT_UNTIL,
   shouldSilentlyVerifyPin,
+  recordFailedPinAttempt,
 } from '../../src/components/AppLockScreen';
 import {
   DEFAULT_WEB_APP_URL,
@@ -103,21 +106,43 @@ describe('Security Hardening (Cụm 3): PIN / API_SECRET_KEY separation, RAM-onl
     assert.equal(mem.store.get(STORAGE_KEY_CUSTOM_PIN_HASH), await hashPin('135790'));
   });
 
-  it('silently verifies valid 4- or 6-digit unlock input without counting partial mismatches', async () => {
+  it('auto-verifies strictly at exact configured PIN length and enforces escalating lockout on 5 failed attempts', async () => {
     await savePinHash('2580');
+    assert.equal(shouldSilentlyVerifyPin('unlock', '258', 0, false), false);
     assert.equal(shouldSilentlyVerifyPin('unlock', '2580', 0, false), true);
     assert.equal(await verifyPin('2580'), true);
 
     await savePinHash('135790');
-    assert.equal(shouldSilentlyVerifyPin('unlock', '1357', 0, false), true);
-    assert.equal(await verifyPin('1357'), false);
-    assert.equal(mem.store.has('heomeo_lock_failed_attempts_v1'), false);
-    assert.equal(mem.store.has('heomeo_lock_until_v1'), false);
+    // Partial 4-digit prefix of a 6-digit PIN must NOT trigger silent verification (prevents brute-force bypass)
+    assert.equal(shouldSilentlyVerifyPin('unlock', '1357', 0, false), false);
+    assert.equal(shouldSilentlyVerifyPin('unlock', '13579', 0, false), false);
     assert.equal(shouldSilentlyVerifyPin('unlock', '135790', 0, false), true);
     assert.equal(await verifyPin('135790'), true);
+
+    // 5 full-length failed attempts must trigger 30s lockout, and next lockout escalates to 60s
+    const baseNow = 1_700_000_000_000;
+    for (let i = 1; i <= 4; i++) {
+      const attempt = recordFailedPinAttempt(baseNow);
+      assert.equal(attempt.failedAttempts, i);
+      assert.equal(attempt.lockedOut, false);
+    }
+    const fifth = recordFailedPinAttempt(baseNow);
+    assert.equal(fifth.failedAttempts, 5);
+    assert.equal(fifth.lockedOut, true);
+    assert.equal(fifth.lockoutSeconds, 30);
+    assert.equal(mem.store.get(STORAGE_KEY_FAILED_ATTEMPTS), '5');
+    assert.equal(Number(mem.store.get(STORAGE_KEY_LOCKOUT_UNTIL)), baseNow + 30_000);
+
+    // After first cooldown clears failed_attempts, 5 more failures escalate to 60s
+    mem.store.delete(STORAGE_KEY_FAILED_ATTEMPTS);
+    for (let i = 1; i <= 4; i++) recordFailedPinAttempt(baseNow + 60_000);
+    const secondLockout = recordFailedPinAttempt(baseNow + 60_000);
+    assert.equal(secondLockout.lockedOut, true);
+    assert.equal(secondLockout.lockoutSeconds, 60);
   });
 
-  it('does not silently submit setup, cooldown, or completed unlock states', () => {
+  it('does not silently submit setup, cooldown, or completed unlock states', async () => {
+    await savePinHash('2580');
     assert.equal(shouldSilentlyVerifyPin('setup_enter', '2580', 0, false), false);
     assert.equal(shouldSilentlyVerifyPin('setup_confirm', '2580', 0, false), false);
     assert.equal(shouldSilentlyVerifyPin('unlock', '2580', 1, false), false);

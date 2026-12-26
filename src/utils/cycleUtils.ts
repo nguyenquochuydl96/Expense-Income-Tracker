@@ -75,6 +75,48 @@ export function getBillingCycleRange(
 }
 
 /**
+ * Resolves the active open billing cycle range containing `referenceDate` (defaults to today).
+ * For cross-month cycles (startDay > endDay, e.g. Credit 20–19 or BE Corp 26–25),
+ * days >= startDay belong to the cycle closing in the following month (handling Dec → Jan year rollover).
+ */
+export function getActiveBillingCycleRange(
+  startDay: number,
+  endDay: number,
+  referenceDate: Date = new Date()
+): CycleRange {
+  let year = referenceDate.getFullYear();
+  let month = referenceDate.getMonth() + 1;
+
+  if (startDay > endDay && referenceDate.getDate() >= startDay) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+
+  const targetMonthKey = `${year}-${String(month).padStart(2, '0')}`;
+  return getBillingCycleRange(targetMonthKey, startDay, endDay);
+}
+
+/**
+ * Resolves the realtime reconciliation billing cycle: uses the active open cycle
+ * containing `referenceDate` unless `realtimeMonth` explicitly extends into a future month.
+ */
+export function getRealtimeBillingCycleRange(
+  realtimeMonth: string,
+  startDay: number,
+  endDay: number,
+  referenceDate: Date = new Date()
+): CycleRange {
+  const currentMonth = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
+  if (!realtimeMonth || realtimeMonth <= currentMonth) {
+    return getActiveBillingCycleRange(startDay, endDay, referenceDate);
+  }
+  return getBillingCycleRange(realtimeMonth, startDay, endDay);
+}
+
+/**
  * Filter records by ISO date range
  */
 export function filterRecordsByDateRange<T extends { isoDate: string }>(

@@ -18,12 +18,10 @@
  */
 
 // ==================== CẤU HÌNH (CONFIGURATION) ====================
+// Lưu ý bảo mật: API_SECRET_KEY bắt buộc cấu hình trong
+// Project Settings -> Script properties (tối thiểu 32 ký tự), KHÔNG lưu trong mã nguồn.
 const CONFIG = {
-  // 1. Mã bảo vệ gia đình (Tùy chọn - Dành cho Web/Mobile App)
-  // Nếu điền (VD: 'heomeo2026'), chỉ người có mã này mới đọc/ghi dữ liệu vào Sheet được
-  API_SECRET_KEY: 'YOUR_SECRET_KEY_HERE',
-
-  // 2. Cấu hình định mức
+  // Cấu hình định mức
   BE_CORP_ALLOWANCE: 2500000, // 2.5 triệu / tháng (chu kỳ 26 -> 25)
 };
 
@@ -111,6 +109,7 @@ function jsonResponse(obj) {
 
 const PLACEHOLDER_API_SECRET_KEY = 'YOUR_SECRET_KEY_HERE';
 const MIN_API_SECRET_LENGTH = 32;
+const TX_ID_ALLOWLIST_REGEX = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** The deployable secret exists only in Apps Script Properties, never source. */
 function getConfiguredApiSecret() {
@@ -123,21 +122,59 @@ function getConfiguredApiSecret() {
   }
 }
 
-function isAllowedTransactionTab(tabName) {
-  return tabName === 'Expenses' || tabName === 'Income';
+/**
+ * Single shared tab resolver used identically by read (getMetadata, syncAll)
+ * and write guards so read discovery and write validation never diverge.
+ */
+function resolveSpreadsheetTabs(ss) {
+  const sheetNames = ss.getSheets().map(function(s) { return s.getName(); });
+  const expensesTab =
+    sheetNames.indexOf('Expenses') !== -1
+      ? 'Expenses'
+      : (sheetNames.find(function(n) {
+          return !/^(?:income|budget\s*transfers?|transfers?)$/i.test(String(n || '').trim()) &&
+            !/monthly overview|summary|overview|check tiền|check tien|check/i.test(String(n || ''));
+        }) || 'Expenses');
+  const incomeTab = sheetNames.indexOf('Income') !== -1 ? 'Income' : 'Income';
+  const budgetTransfersTab =
+    sheetNames.find(function(n) { return /budget transfer|transfer/i.test(String(n || '')); }) ||
+    'Budget Transfers';
+  const checkTienTab =
+    sheetNames.find(function(n) { return /check tiền|check tien|check/i.test(String(n || '')); }) ||
+    null;
+  const summaryTab =
+    sheetNames.find(function(n) { return /monthly overview|summary|overview/i.test(String(n || '')); }) ||
+    null;
+  return {
+    sheetNames: sheetNames,
+    expensesTab: expensesTab,
+    incomeTab: incomeTab,
+    budgetTransfersTab: budgetTransfersTab,
+    checkTienTab: checkTienTab,
+    summaryTab: summaryTab
+  };
 }
 
-function isAllowedBudgetTransferTab(tabName) {
-  return tabName === 'Budget Transfers';
+function isAllowedTransactionTab(ss, tabName) {
+  const tabs = resolveSpreadsheetTabs(ss);
+  return tabName === 'Expenses' || tabName === 'Income' || tabName === tabs.expensesTab || tabName === tabs.incomeTab;
 }
 
-function isAllowedCheckTienTab(tabName) {
-  return /^(check tiền|check tien|check)$/i.test(String(tabName || '').trim());
+function isAllowedBudgetTransferTab(ss, tabName) {
+  const tabs = resolveSpreadsheetTabs(ss);
+  return tabName === 'Budget Transfers' || tabName === tabs.budgetTransfersTab;
+}
+
+function isAllowedCheckTienTab(ss, tabName) {
+  if (!tabName) return false;
+  const tabs = resolveSpreadsheetTabs(ss);
+  return (Boolean(tabs.checkTienTab) && tabName === tabs.checkTienTab) ||
+    /^(?:check tiền|check tien|check)$/i.test(String(tabName || '').trim());
 }
 
 function sanitizeSheetText(value) {
   const text = String(value === undefined || value === null ? '' : value);
-  return /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+  return /^[\s]*[=+\-@\t\r\n]/.test(text) ? "'" + text : text;
 }
 
 function finiteNumber(value, fallback) {
@@ -255,8 +292,8 @@ function isRealTxId(txId) {
   const clean = txId.trim();
   if (!clean) return false;
   if (/^(?:exp|inc|bt)-\d+-/i.test(clean)) return false;
-  if (/^(?:sheet|csv)-/i.test(clean)) return false;
-  return true;
+  if (/^(?:sheet|csv|legacy)[-_]/i.test(clean)) return false;
+  return TX_ID_ALLOWLIST_REGEX.test(clean);
 }
 
 /**
@@ -478,9 +515,11 @@ function writeTransactionRow(sheet, tabName, rec, preferredTxId) {
   }
 
   const targetRow = getNextAppendRow(sheet);
-  const txId = isRealTxId(candidateTxId)
-    ? candidateTxId.trim()
-    : ('tx-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
+  const txId = sanitizeSheetText(
+    isRealTxId(candidateTxId)
+      ? candidateTxId.trim()
+      : ('tx-' + Date.now() + '-' + Math.floor(Math.random() * 100000))
+  );
 
   if (isIncome) {
     const monthFormula = '=DATE(YEAR(INDIRECT("A"&ROW())), MONTH(INDIRECT("A"&ROW())), 1)';
@@ -554,36 +593,33 @@ function handleApiRequest(params, httpMethod) {
 
     // 2. ĐỌC METADATA
     if (action === 'getMetadata') {
-      const sheets = ss.getSheets();
-      const sheetNames = sheets.map(s => s.getName());
+      const tabs = resolveSpreadsheetTabs(ss);
       return jsonResponse({
         success: true,
         spreadsheetId: ss.getId(),
         title: ss.getName(),
-        sheetNames: sheetNames,
-        expensesTab: sheetNames.includes('Expenses') ? 'Expenses' : sheetNames[0],
-        incomeTab: sheetNames.includes('Income') ? 'Income' : 'Income',
-        budgetTransfersTab: sheetNames.find(n => /budget transfer|transfer/i.test(n)) || 'Budget Transfers',
-        checkTienTab: sheetNames.find(n => /check tiền|check tien|check/i.test(n)) || null,
-        summaryTab: sheetNames.find(n => /monthly overview|summary|overview/i.test(n)) || null
+        sheetNames: tabs.sheetNames,
+        expensesTab: tabs.expensesTab,
+        incomeTab: tabs.incomeTab,
+        budgetTransfersTab: tabs.budgetTransfersTab,
+        checkTienTab: tabs.checkTienTab,
+        summaryTab: tabs.summaryTab
       });
     }
 
     // 3. ĐỒNG BỘ TOÀN BỘ DỮ LIỆU (EXPENSES, INCOME, TRANSFERS, CHECK TIỀN) TRONG 1 REQUEST
     if (action === 'syncAll' || action === 'fetchData') {
-      const sheets = ss.getSheets();
-      const sheetNames = sheets.map(s => s.getName());
-
-      const expensesTab = sheetNames.includes('Expenses') ? 'Expenses' : sheetNames[0];
-      const incomeTab = sheetNames.includes('Income') ? 'Income' : 'Income';
-      const btTab = sheetNames.find(n => /budget transfer|transfer/i.test(n)) || 'Budget Transfers';
-      const checkTienTab = sheetNames.find(n => /check tiền|check tien|check/i.test(n)) || null;
-      const summaryTab = sheetNames.find(n => /monthly overview|summary|overview/i.test(n)) || null;
+      const tabs = resolveSpreadsheetTabs(ss);
+      const expensesTab = tabs.expensesTab;
+      const incomeTab = tabs.incomeTab;
+      const btTab = tabs.budgetTransfersTab;
+      const checkTienTab = tabs.checkTienTab;
+      const summaryTab = tabs.summaryTab;
 
       const metadata = {
         spreadsheetId: ss.getId(),
         title: ss.getName(),
-        sheetNames: sheetNames,
+        sheetNames: tabs.sheetNames,
         expensesTab: expensesTab,
         incomeTab: incomeTab,
         budgetTransfersTab: btTab,
@@ -663,7 +699,8 @@ function handleApiRequest(params, httpMethod) {
                 category: cat,
                 purchaseItem: item,
                 amount: amount,
-                note: monthStr,
+                monthLabel: monthStr,
+                note: '',
                 sheetType: 'Income'
               });
             }
@@ -757,7 +794,7 @@ function executeWriteAction(ss, action, params) {
   // 4. THÊM GIAO DỊCH MỚI (EXPENSES HOẶC INCOME) - CÓ CHỐNG GHI TRÙNG (IDEMPOTENCY)
   if (action === 'appendTransaction') {
     const tabName = params.tabName || 'Expenses';
-    if (!isAllowedTransactionTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được ghi vào tab Expenses hoặc Income.' });
+    if (!isAllowedTransactionTab(ss, tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được ghi vào tab Expenses hoặc Income.' });
     const sheet = ss.getSheetByName(tabName);
     if (!sheet) return jsonResponse({ success: false, code: 'TAB_NOT_FOUND', error: 'Không tìm thấy tab: ' + tabName });
     const rec = params.record || {};
@@ -779,7 +816,7 @@ function executeWriteAction(ss, action, params) {
   // 5. THÊM ĐIỀU CHUYỂN NGÂN SÁCH (BUDGET TRANSFERS) - CÓ CHỐNG GHI TRÙNG (IDEMPOTENCY)
   if (action === 'appendBudgetTransfer') {
     const tabName = params.tabName || 'Budget Transfers';
-    if (!isAllowedBudgetTransferTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được ghi vào tab Budget Transfers.' });
+    if (!isAllowedBudgetTransferTab(ss, tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được ghi vào tab Budget Transfers.' });
     const sheet = ss.getSheetByName(tabName);
     if (!sheet) return jsonResponse({ success: false, code: 'TAB_NOT_FOUND', error: 'Không tìm thấy tab: ' + tabName });
     const t = params.transfer || {};
@@ -799,9 +836,11 @@ function executeWriteAction(ss, action, params) {
     }
 
     const targetRow = getNextAppendRow(sheet);
-    const txId = isRealTxId(candidateTxId)
-      ? candidateTxId.trim()
-      : ('bt-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
+    const txId = sanitizeSheetText(
+      isRealTxId(candidateTxId)
+        ? candidateTxId.trim()
+        : ('bt-' + Date.now() + '-' + Math.floor(Math.random() * 100000))
+    );
     const monthFormula = '=DATE(YEAR(INDIRECT("A"&ROW())), MONTH(INDIRECT("A"&ROW())), 1)';
     sheet.getRange(targetRow, 1, 1, 7).setValues([[
       sanitizeSheetText(t.date),
@@ -825,7 +864,7 @@ function executeWriteAction(ss, action, params) {
   // 6. CẬP NHẬT GIAO DỊCH (CHẶN GHI ĐÈ NHẦM DÒNG)
   if (action === 'updateTransaction') {
     const tabName = params.tabName || 'Expenses';
-    if (!isAllowedTransactionTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được sửa/xóa tab Expenses hoặc Income.' });
+    if (!isAllowedTransactionTab(ss, tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được sửa/xóa tab Expenses hoặc Income.' });
     const sheet = ss.getSheetByName(tabName);
     if (!sheet) return jsonResponse({ success: false, error: 'Không tìm thấy tab: ' + tabName });
 
@@ -853,7 +892,7 @@ function executeWriteAction(ss, action, params) {
     const staleWrite = validateExpectedBefore(sheet, rowIndex, isIncome, params);
     if (staleWrite) return jsonResponse(staleWrite);
     const rawTxId = params.txId || rec.txId || '';
-    const txId = isRealTxId(rawTxId) ? rawTxId.trim() : '';
+    const txId = sanitizeSheetText(isRealTxId(rawTxId) ? rawTxId.trim() : '');
 
     if (isIncome) {
       const monthFormula = '=DATE(YEAR(INDIRECT("A"&ROW())), MONTH(INDIRECT("A"&ROW())), 1)';
@@ -889,7 +928,7 @@ function executeWriteAction(ss, action, params) {
   // 7. XÓA GIAO DỊCH (CHẶN XÓA NHẦM DÒNG)
   if (action === 'deleteTransaction') {
     const tabName = params.tabName || 'Expenses';
-    if (!isAllowedTransactionTab(tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được sửa/xóa tab Expenses hoặc Income.' });
+    if (!isAllowedTransactionTab(ss, tabName)) return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được sửa/xóa tab Expenses hoặc Income.' });
     const sheet = ss.getSheetByName(tabName);
     if (!sheet) return jsonResponse({ success: false, error: 'Không tìm thấy tab: ' + tabName });
 
@@ -927,7 +966,7 @@ function executeWriteAction(ss, action, params) {
   if (action === 'moveTransaction') {
     const fromTab = params.fromTab || 'Expenses';
     const toTab = params.toTab || 'Income';
-    if (!isAllowedTransactionTab(fromTab) || !isAllowedTransactionTab(toTab)) {
+    if (!isAllowedTransactionTab(ss, fromTab) || !isAllowedTransactionTab(ss, toTab)) {
       return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được chuyển giữa tab Expenses và Income.' });
     }
     const rec = params.record || {};
@@ -977,10 +1016,9 @@ function executeWriteAction(ss, action, params) {
 
   // 9. CẬP NHẬT SỐ DƯ VÍ TRONG TAB CHECK TIỀN (AN TOÀN KHI TAB CHƯA TỒN TẠI)
   if (action === 'updateCheckTienWallets') {
-    const sheets = ss.getSheets();
-    const sheetNames = sheets.map(s => s.getName());
-    const tabName = params.tabName || sheetNames.find(n => /check tiền|check tien|check/i.test(n)) || null;
-    if (tabName && !isAllowedCheckTienTab(tabName)) {
+    const tabs = resolveSpreadsheetTabs(ss);
+    const tabName = params.tabName || tabs.checkTienTab || null;
+    if (tabName && !isAllowedCheckTienTab(ss, tabName)) {
       return jsonResponse({ success: false, code: 'INVALID_TAB', error: 'Chỉ được cập nhật tab Check tiền đã nhận diện.' });
     }
     if (!tabName) {

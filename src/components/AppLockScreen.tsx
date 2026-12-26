@@ -8,6 +8,7 @@ export const STORAGE_KEY_CUSTOM_PIN_HASH = 'heomeo_custom_pin_hash_v1';
 export const STORAGE_KEY_CUSTOM_PIN_LENGTH = 'heomeo_custom_pin_len_v1';
 export const STORAGE_KEY_FAILED_ATTEMPTS = 'heomeo_lock_failed_attempts_v1';
 export const STORAGE_KEY_LOCKOUT_UNTIL = 'heomeo_lock_until_v1';
+export const STORAGE_KEY_LOCKOUT_STRIKES = 'heomeo_lock_strikes_v1';
 const LEGACY_STORAGE_KEY_PLAINTEXT_PIN = 'heomeo_custom_pin_v1';
 
 export const MIN_PIN_LENGTH = 4;
@@ -39,16 +40,55 @@ export function isValidPinFormat(pin: string): boolean {
 }
 
 /**
- * Silent unlock only checks plausible PIN prefixes. It never records a failed
- * attempt: the user may still be typing a 5–6 digit PIN after the fourth key.
+ * Auto-verify runs strictly when the user has entered the exact configured PIN length.
+ * Never silently probe shorter prefixes, and always count full-length mismatches
+ * toward failed-attempt lockout to prevent unlimited brute-force guessing.
  */
 export function shouldSilentlyVerifyPin(
   mode: LockScreenMode,
   pin: string,
   lockoutRemaining: number,
-  isSuccess: boolean
+  isSuccess: boolean,
+  configuredLength: number = getConfiguredPinLength()
 ): boolean {
-  return mode === 'unlock' && !isSuccess && lockoutRemaining <= 0 && pin.trim().length >= MIN_PIN_LENGTH;
+  const targetLen = Math.max(MIN_PIN_LENGTH, Math.min(DEFAULT_PIN_LENGTH, configuredLength));
+  return mode === 'unlock' && !isSuccess && lockoutRemaining <= 0 && pin.trim().length === targetLen;
+}
+
+/**
+ * Records a failed PIN verification attempt and applies escalating cooldowns
+ * (30s -> 60s -> 120s -> 240s -> 300s) once MAX_FAILED_ATTEMPTS is reached.
+ */
+export function recordFailedPinAttempt(now: number = Date.now()): {
+  failedAttempts: number;
+  lockoutSeconds: number;
+  lockedOut: boolean;
+} {
+  let nextFailed = 1;
+  let lockoutSeconds = 0;
+  try {
+    const currentFailed =
+      parseInt(localStorage.getItem(STORAGE_KEY_FAILED_ATTEMPTS) || '0', 10) || 0;
+    nextFailed = currentFailed + 1;
+    localStorage.setItem(STORAGE_KEY_FAILED_ATTEMPTS, String(nextFailed));
+    if (nextFailed >= MAX_FAILED_ATTEMPTS) {
+      const prevStrikes =
+        parseInt(localStorage.getItem(STORAGE_KEY_LOCKOUT_STRIKES) || '0', 10) || 0;
+      const nextStrikes = prevStrikes + 1;
+      localStorage.setItem(STORAGE_KEY_LOCKOUT_STRIKES, String(nextStrikes));
+      const multiplier = Math.pow(2, Math.min(3, nextStrikes - 1));
+      const durationMs = Math.min(5 * 60 * 1000, LOCKOUT_DURATION_MS * multiplier);
+      localStorage.setItem(STORAGE_KEY_LOCKOUT_UNTIL, String(now + durationMs));
+      lockoutSeconds = Math.ceil(durationMs / 1000);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    failedAttempts: nextFailed,
+    lockoutSeconds,
+    lockedOut: lockoutSeconds > 0,
+  };
 }
 
 /**
@@ -291,6 +331,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
     try {
       localStorage.removeItem(STORAGE_KEY_FAILED_ATTEMPTS);
       localStorage.removeItem(STORAGE_KEY_LOCKOUT_UNTIL);
+      localStorage.removeItem(STORAGE_KEY_LOCKOUT_STRIKES);
       if (rememberDevice) {
         localStorage.setItem(STORAGE_KEY_APP_UNLOCKED, 'true');
       }
@@ -305,30 +346,23 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
 
   const handleVerifyPin = useCallback(
     async (enteredPin: string) => {
-      if (lockoutRemaining > 0) return;
+      if (lockoutRemaining > 0 || unlockedRef.current) return;
+      const requestId = ++autoVerifyRequestRef.current;
 
       const isValid = await verifyPin(enteredPin);
+      if (requestId !== autoVerifyRequestRef.current || unlockedRef.current) return;
+
       if (isValid) {
         // PIN unlocks the device UI ONLY — never overwrites Apps Script API_SECRET_KEY
         completeUnlock();
       } else {
         setIsShaking(true);
-        let nextFailed = 1;
-        try {
-          const currentFailed =
-            parseInt(localStorage.getItem(STORAGE_KEY_FAILED_ATTEMPTS) || '0', 10) || 0;
-          nextFailed = currentFailed + 1;
-          localStorage.setItem(STORAGE_KEY_FAILED_ATTEMPTS, String(nextFailed));
-          if (nextFailed >= MAX_FAILED_ATTEMPTS) {
-            const until = Date.now() + LOCKOUT_DURATION_MS;
-            localStorage.setItem(STORAGE_KEY_LOCKOUT_UNTIL, String(until));
-            setLockoutRemaining(30);
-            setErrorMsg('Đã nhập sai quá 5 lần liên tiếp. Khóa tạm thời 30 giây.');
-          } else {
-            setErrorMsg(`Mã PIN không đúng (lần ${nextFailed}/${MAX_FAILED_ATTEMPTS})`);
-          }
-        } catch {
-          setErrorMsg('Mã PIN không đúng, vui lòng thử lại');
+        const { failedAttempts, lockoutSeconds, lockedOut } = recordFailedPinAttempt();
+        if (lockedOut) {
+          setLockoutRemaining(lockoutSeconds);
+          setErrorMsg(`Đã nhập sai quá ${MAX_FAILED_ATTEMPTS} lần liên tiếp. Khóa tạm thời ${lockoutSeconds} giây.`);
+        } else {
+          setErrorMsg(`Mã PIN không đúng (lần ${failedAttempts}/${MAX_FAILED_ATTEMPTS})`);
         }
 
         const t2 = window.setTimeout(() => {
@@ -341,20 +375,12 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
     [lockoutRemaining, completeUnlock]
   );
 
-  // Silent checks run while typing in unlock mode. A mismatch is intentionally
-  // ignored; only an explicit submit may increment failed-attempt/lockout state.
+  // Auto-verify once the user has entered the exact configured PIN length.
+  // Every full-length mismatch counts toward failed attempts and escalating lockout.
   useEffect(() => {
     if (!shouldSilentlyVerifyPin(mode, pin, lockoutRemaining, isSuccess) || unlockedRef.current) return;
-    const requestId = ++autoVerifyRequestRef.current;
-    let cancelled = false;
-    verifyPin(pin).then((isValid) => {
-      if (cancelled || requestId !== autoVerifyRequestRef.current || unlockedRef.current) return;
-      if (isValid) completeUnlock();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, pin, lockoutRemaining, isSuccess, completeUnlock]);
+    handleVerifyPin(pin);
+  }, [mode, pin, lockoutRemaining, isSuccess, handleVerifyPin]);
 
   const handleSetupContinue = useCallback(
     async (enteredPin: string) => {
@@ -383,9 +409,16 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
     [mode, firstSetupPin, triggerErrorShake, completeUnlock]
   );
 
+  const maxAllowedPinLength =
+    mode === 'setup_confirm'
+      ? firstSetupPin.length
+      : mode === 'unlock'
+      ? getConfiguredPinLength()
+      : DEFAULT_PIN_LENGTH;
+
   const handlePressDigit = useCallback(
     (digit: string) => {
-      if (isSuccess || (mode === 'unlock' && lockoutRemaining > 0) || pin.length >= DEFAULT_PIN_LENGTH) {
+      if (isSuccess || isShaking || (mode === 'unlock' && lockoutRemaining > 0) || pin.length >= maxAllowedPinLength) {
         return;
       }
       setErrorMsg(null);
@@ -396,7 +429,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
         handleSetupContinue(nextPin);
       }
     },
-    [pin, isSuccess, mode, lockoutRemaining, firstSetupPin.length, handleVerifyPin, handleSetupContinue]
+    [pin, isSuccess, isShaking, mode, lockoutRemaining, maxAllowedPinLength, firstSetupPin.length, handleSetupContinue]
   );
 
   const handleDeleteDigit = useCallback(() => {
@@ -441,12 +474,15 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
       }
     };
     const handlePaste = (e: ClipboardEvent) => {
-      if (isSuccess || (mode === 'unlock' && lockoutRemaining > 0)) return;
-      const pastedPin = e.clipboardData?.getData('text').replace(/\D/g, '').slice(0, DEFAULT_PIN_LENGTH) ?? '';
+      if (isSuccess || isShaking || (mode === 'unlock' && lockoutRemaining > 0)) return;
+      const pastedPin = e.clipboardData?.getData('text').replace(/\D/g, '').slice(0, maxAllowedPinLength) ?? '';
       if (!pastedPin) return;
       e.preventDefault();
       setErrorMsg(null);
       setPin(pastedPin);
+      if (mode === 'setup_confirm' && pastedPin.length === firstSetupPin.length) {
+        handleSetupContinue(pastedPin);
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -455,7 +491,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlock }) => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('paste', handlePaste);
     };
-  }, [mode, lockoutRemaining, pin, isSuccess, handlePressDigit, handleDeleteDigit, handleClearAll, handleSubmitCurrentPin]);
+  }, [mode, lockoutRemaining, pin, isSuccess, isShaking, maxAllowedPinLength, firstSetupPin.length, handlePressDigit, handleDeleteDigit, handleClearAll, handleSubmitCurrentPin, handleSetupContinue]);
 
   const isLockedOut = mode === 'unlock' && lockoutRemaining > 0;
   const dotCount = mode === 'setup_confirm'

@@ -1,4 +1,5 @@
 import type { TransactionRecord } from '../types/finance';
+import { BUDGET_ERAS, type CumulativeBudgetRemain } from './budgetUtils';
 import { isoToSheetDate } from './csvParser';
 import { isBudgetTransferRecord } from './cycleUtils';
 
@@ -9,6 +10,52 @@ export interface ReconcileCycleLedgerTotals {
   expenseCount: number;
   cycleCredit: number;
   creditCount: number;
+}
+
+/**
+ * Computes Check tiền cumulative theoretical ledger cash (Total Income - Total External Expenses)
+ * from the start of configured budget eras through `throughMonth`, strictly independent of
+ * UI budget rolloverMode ('full' | 'deficit_only' | 'none') and custom category percentages.
+ */
+export function calculateCumulativeLedgerCashBalance(
+  allRecords: TransactionRecord[],
+  throughMonth: string | 'ALL'
+): CumulativeBudgetRemain {
+  const budgetStartMonth = BUDGET_ERAS[BUDGET_ERAS.length - 1].effectiveFrom;
+  const monthNetMap = new Map<string, number>();
+
+  for (const r of allRecords) {
+    const mKey = r.monthKey;
+    if (!mKey || !mKey.includes('-') || mKey < budgetStartMonth) continue;
+    if (throughMonth !== 'ALL' && mKey > throughMonth) continue;
+
+    if (r.sheetType === 'Income') {
+      monthNetMap.set(mKey, (monthNetMap.get(mKey) || 0) + (Number(r.amount) || 0));
+    } else if (r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)) {
+      monthNetMap.set(mKey, (monthNetMap.get(mKey) || 0) - (Number(r.amount) || 0));
+    }
+  }
+
+  const eligibleMonths = Array.from(monthNetMap.keys()).sort((a, b) => a.localeCompare(b));
+  const previousMonth = eligibleMonths.length > 1 ? eligibleMonths[eligibleMonths.length - 2] : null;
+
+  let previousRemaining = 0;
+  let totalRemaining = 0;
+  for (const mKey of eligibleMonths) {
+    const delta = monthNetMap.get(mKey) || 0;
+    totalRemaining += delta;
+    if (previousMonth && mKey <= previousMonth) {
+      previousRemaining += delta;
+    }
+  }
+
+  return {
+    throughMonth,
+    previousMonth,
+    previousRemaining,
+    currentMonthNetChange: totalRemaining - previousRemaining,
+    totalRemaining,
+  };
 }
 
 function normalizeCycleBounds(cycleStart: string, cycleEnd: string): {

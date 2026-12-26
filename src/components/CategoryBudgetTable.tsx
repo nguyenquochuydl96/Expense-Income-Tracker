@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { TransactionRecord, EXPENSE_CATEGORIES, BudgetTransferRecord } from '../types/finance';
 import { formatCurrency } from '../utils/csvParser';
+import { isBudgetTransferRecord } from '../utils/cycleUtils';
 import { CategoryBadge } from '../utils/categoryIcons';
 import { CategoryDailyAllowanceStrip } from './CategoryDailyAllowanceStrip';
 import { usePrivacyMode } from '../utils/privacyService';
@@ -380,11 +381,11 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
     return items;
   }, [currentViewStats.items, filterMode, activeCategories]);
 
-  // Itemized transactions when filtering by category
+  // Itemized transactions when filtering by category (excluding virtual [Transfer] rows)
   const categoryTransactions = useMemo(() => {
     if (activeCategories.length === 0) return [];
     return recordsInPeriod
-      .filter((r) => activeCategories.includes(r.category) && r.sheetType === 'Expenses')
+      .filter((r) => activeCategories.includes(r.category) && r.sheetType === 'Expenses' && !isBudgetTransferRecord(r))
       .sort((a, b) => (b.isoDate || '').localeCompare(a.isoDate || ''));
   }, [recordsInPeriod, activeCategories]);
 
@@ -412,7 +413,10 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
     return Object.values(tempPercentages).reduce((s, v) => s + (Number(v) || 0), 0);
   }, [tempPercentages]);
 
+  const isTempSumValid = Math.abs(currentTempSum - 100) < 0.1;
+
   const handleSaveBudgets = () => {
+    if (!isTempSumValid) return;
     setPercentages(tempPercentages);
     try {
       localStorage.setItem(SAVED_CATEGORY_PERCENTAGES_KEY, JSON.stringify(tempPercentages));
@@ -541,33 +545,42 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                 <span>Chỉnh % Budget</span>
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
-                <span
-                  className={`text-xs px-2 py-1 rounded-lg font-bold ${
-                    Math.abs(currentTempSum - 100) < 0.1
-                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300'
-                  }`}
-                  title="Tổng các tỷ lệ phải bằng 100%"
-                >
-                  Tổng: {currentTempSum.toFixed(1)}%
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSaveBudgets}
-                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-xs transition-colors cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Lưu</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetBudgets}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 rounded-lg transition-colors cursor-pointer"
-                  title="Khôi phục mặc định"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
+              <div className="flex flex-col items-end gap-1">
+                <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
+                  <span
+                    className={`text-xs px-2 py-1 rounded-lg font-bold ${
+                      isTempSumValid
+                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300'
+                    }`}
+                    title="Tổng các tỷ lệ phải bằng 100%"
+                  >
+                    Tổng: {currentTempSum.toFixed(1)}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSaveBudgets}
+                    disabled={!isTempSumValid}
+                    title={isTempSumValid ? 'Lưu tỷ lệ ngân sách' : 'Tổng các tỷ lệ phải bằng 100% trước khi lưu'}
+                    className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Lưu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetBudgets}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 rounded-lg transition-colors cursor-pointer"
+                    title="Khôi phục mặc định"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {!isTempSumValid && (
+                  <span role="alert" className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    Tổng tỷ lệ phải đúng 100% (hiện tại {currentTempSum.toFixed(1)}%) để lưu.
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -1053,7 +1066,7 @@ export const CategoryBudgetTable: React.FC<CategoryBudgetTableProps> = React.mem
                   </div>
                 </td>
                 <td className="py-3 px-3 text-center text-slate-600 dark:text-slate-400 font-sans text-xs">
-                  {recordsInPeriod.filter((r) => r.sheetType === 'Expenses').length} gd
+                  {recordsInPeriod.filter((r) => r.sheetType === 'Expenses' && !isBudgetTransferRecord(r)).length} gd
                 </td>
               </tr>
             </tfoot>
