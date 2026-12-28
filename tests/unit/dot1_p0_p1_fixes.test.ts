@@ -13,7 +13,10 @@ import {
   calculateCumulativeLedgerCashBalance,
   calculateReconcileCycleLedgerTotals,
 } from '../../src/utils/reconcileUtils';
-import { computeMultiMonthRollover } from '../../src/utils/budgetUtils';
+import {
+  calculateCumulativeBudgetRemain,
+  computeMultiMonthRollover,
+} from '../../src/utils/budgetUtils';
 import { SEED_BUDGET_TRANSFERS } from '../../src/utils/seedData';
 import {
   applyPendingOverlaysToSheetRecords,
@@ -350,4 +353,108 @@ test('Dashboard billing cycles: sync with active open period on current month, k
   assert.equal(dashboardPast.creditRange.displayLabel, '20/10 – 19/11');
   assert.equal(dashboardPast.creditCycleTotal, 400000);
   assert.equal(dashboardPast.creditCount, 1);
+});
+
+test('Check tiền theoretical cash includes external "Thu nhập riêng" budgetTransfers <= throughMonth, ignores internal/future transfers, matches full rollover 100%, and stays invariant across rollover modes', () => {
+  const records: TransactionRecord[] = [
+    mkTx({ id: 'inc-10', sheetType: 'Income', monthKey: '2026-10', isoDate: '2026-10-01', category: 'Lương Yes4All', amount: 30000000 }),
+    mkTx({ id: 'exp-10', sheetType: 'Expenses', monthKey: '2026-10', isoDate: '2026-10-12', category: 'Ăn uống', amount: 18000000 }),
+    mkTx({ id: 'inc-11', sheetType: 'Income', monthKey: '2026-11', isoDate: '2026-11-01', category: 'Lương Yes4All', amount: 25000000 }),
+    mkTx({ id: 'exp-11', sheetType: 'Expenses', monthKey: '2026-11', isoDate: '2026-11-15', category: 'Thuê nhà', amount: 28000000 }),
+    mkTx({ id: 'inc-12', sheetType: 'Income', monthKey: '2026-12', isoDate: '2026-12-01', category: 'Lương Yes4All', amount: 20000000 }),
+    mkTx({ id: 'exp-12', sheetType: 'Expenses', monthKey: '2026-12', isoDate: '2026-12-22', category: 'Ăn uống', amount: 15000000, credit: 1525000 }),
+    // Legacy expense-tab transfer pair (net 0, must be excluded from external expenses)
+    mkTx({ id: 'leg-tr-1', sheetType: 'Expenses', monthKey: '2026-10', isoDate: '2026-10-08', category: 'Giải trí Heo', purchaseItem: 'Cho Mèo', amount: 100000 }),
+    mkTx({ id: 'leg-tr-2', sheetType: 'Expenses', monthKey: '2026-10', isoDate: '2026-10-08', category: 'Giải trí Mèo', purchaseItem: 'Heo cho', amount: -100000 }),
+  ];
+
+  const transfers: BudgetTransferRecord[] = [
+    // Pre-era transfer (< 2026-04) -> excluded
+    {
+      id: 'bt-pre-era',
+      date: '3/15/2026',
+      isoDate: '2026-03-15',
+      monthKey: '2026-03',
+      fromCategory: 'Thu nhập riêng',
+      toCategory: 'Du lịch',
+      amount: 999000,
+      description: 'Trước mốc budget era',
+      source: 'google_sheet',
+    },
+    // External cash injection in Oct -> MUST be included (+4,000,000)
+    {
+      id: 'bt-ext-oct',
+      date: '10/21/2026',
+      isoDate: '2026-10-21',
+      monthKey: '2026-10',
+      fromCategory: 'Thu nhập riêng',
+      toCategory: 'Giải trí Heo',
+      amount: 4000000,
+      description: 'Bán boardgame',
+      source: 'google_sheet',
+    },
+    // External cash injection in Dec -> MUST be included (+500,000)
+    {
+      id: 'bt-ext-dec',
+      date: '12/10/2026',
+      isoDate: '2026-12-10',
+      monthKey: '2026-12',
+      fromCategory: 'Thu nhập riêng',
+      toCategory: 'Ăn uống',
+      amount: 500000,
+      description: 'Công đoàn thưởng',
+      source: 'google_sheet',
+    },
+    // Internal envelope transfer between 2 expense categories -> net 0 (MUST NOT inflate cash)
+    {
+      id: 'bt-internal-dec',
+      date: '12/15/2026',
+      isoDate: '2026-12-15',
+      monthKey: '2026-12',
+      fromCategory: 'Ăn uống',
+      toCategory: 'Du lịch',
+      amount: 1200000,
+      description: 'Chuyển nội bộ',
+      source: 'google_sheet',
+    },
+    // Future transfer (> throughMonth 2026-12) -> excluded
+    {
+      id: 'bt-future-jan',
+      date: '1/05/2027',
+      isoDate: '2027-01-05',
+      monthKey: '2027-01',
+      fromCategory: 'Thu nhập riêng',
+      toCategory: 'Du lịch',
+      amount: 3000000,
+      description: 'Tháng sau',
+      source: 'google_sheet',
+    },
+  ];
+
+  const ledgerCash = calculateCumulativeLedgerCashBalance(records, '2026-12', transfers);
+  // Hand-calc:
+  // Oct: (30M - 18M) + 4M = +16M
+  // Nov: (25M - 28M) = -3M  => previousRemaining through Nov = 13,000,000
+  // Dec: (20M - 15M) + 0.5M = +5.5M => totalRemaining through Dec = 18,500,000
+  assert.equal(ledgerCash.previousMonth, '2026-11');
+  assert.equal(ledgerCash.previousRemaining, 13000000);
+  assert.equal(ledgerCash.currentMonthNetChange, 5500000);
+  assert.equal(ledgerCash.totalRemaining, 18500000);
+
+  // Matches computeMultiMonthRollover('full') 100%
+  const fullRollover = computeMultiMonthRollover(records, transfers, {}, 'full', false);
+  const fullBudgetRemain = calculateCumulativeBudgetRemain(fullRollover, '2026-12');
+  assert.equal(ledgerCash.totalRemaining, fullBudgetRemain.totalRemaining);
+  assert.equal(ledgerCash.previousRemaining, fullBudgetRemain.previousRemaining);
+
+  // Stays completely invariant even when UI switches rolloverMode to deficit_only / none or custom %
+  const deficitRollover = computeMultiMonthRollover(records, transfers, { 'Ăn uống': 50 }, 'deficit_only', true);
+  const noneRollover = computeMultiMonthRollover(records, transfers, { 'Ăn uống': 50 }, 'none', true);
+  assert.notEqual(calculateCumulativeBudgetRemain(deficitRollover, '2026-12').totalRemaining, ledgerCash.totalRemaining);
+  assert.notEqual(calculateCumulativeBudgetRemain(noneRollover, '2026-12').totalRemaining, ledgerCash.totalRemaining);
+
+  // Re-calling Check tiền cash balance produces exact same theoretical cash (+ Credit 1,525,000 = 20,025,000)
+  const creditTotals = calculateReconcileCycleLedgerTotals(records, '2026-12-20', '2027-01-19');
+  assert.equal(creditTotals.cycleCredit, 1525000);
+  assert.equal(ledgerCash.totalRemaining + creditTotals.cycleCredit, 20025000);
 });

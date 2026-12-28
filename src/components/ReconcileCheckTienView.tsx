@@ -17,7 +17,7 @@ import {
   RotateCcw,
   RefreshCw,
 } from 'lucide-react';
-import { CheckTienSheetData, TransactionRecord } from '../types/finance';
+import { BudgetTransferRecord, CheckTienSheetData, TransactionRecord } from '../types/finance';
 import {
   formatCurrency,
   formatNumberForSheet,
@@ -69,6 +69,7 @@ export interface HeoMeoWallets {
 
 interface ReconcileCheckTienViewProps {
   allRecords: TransactionRecord[];
+  budgetTransfers?: BudgetTransferRecord[];
   selectedMonth: string;
   budgetRollover: MultiMonthRolloverResult;
   onOpenAddWithPreset: (preset: Partial<NewTransactionPayload>) => void;
@@ -92,6 +93,7 @@ const SAVED_CHECK_TIEN_SHEET_SIG_KEY = 'heomeo_check_tien_sheet_sig_v1';
 const SAVED_BE_SUBSIDY_KEY = 'heomeo_be_subsidy_quota_v1';
 const SAVED_RECONCILE_UI_STATE_KEY = 'heomeo_reconcile_ui_state_v1'; // persists active sub-tab only
 const DEFAULT_BE_SUBSIDY = 2500000;
+const EMPTY_BUDGET_TRANSFERS: BudgetTransferRecord[] = [];
 
 function extractWalletsFromCheckTienData(data?: CheckTienSheetData | null): {
   parsed: HeoMeoWallets;
@@ -149,6 +151,7 @@ const DEFAULT_WALLETS: HeoMeoWallets = {
 
 export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = React.memo(({
   allRecords,
+  budgetTransfers = EMPTY_BUDGET_TRANSFERS,
   selectedMonth,
   budgetRollover,
   onOpenAddWithPreset,
@@ -447,7 +450,11 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
     [realtimeMonth]
   );
   const cumulativeReconcileStats = useMemo(() => {
-    const budgetRemain = calculateCumulativeLedgerCashBalance(allRecords, cumulativeThroughMonth);
+    const budgetRemain = calculateCumulativeLedgerCashBalance(
+      allRecords,
+      cumulativeThroughMonth,
+      budgetTransfers
+    );
     const creditTotals = calculateReconcileCycleLedgerTotals(
       allRecords,
       activeCreditReconcileCycle.startDate,
@@ -460,7 +467,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
       theoreticalRemaining,
       discrepancy: totalRealMoney - theoreticalRemaining,
     };
-  }, [allRecords, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
+  }, [allRecords, budgetTransfers, cumulativeThroughMonth, activeCreditReconcileCycle, totalRealMoney]);
 
   // ═══════ BE CORP SUBSIDY TRACKER (2.5M / THÁNG) ═══════
   const [beSubsidyQuota, setBeSubsidyQuota] = useState<number>(() => {

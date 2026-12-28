@@ -2742,6 +2742,7 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
                   <Suspense fallback={<ReconcileSkeletonLoader label="Đang nạp màn hình đối soát ví & thẻ..." />}>
                     <ReconcileCheckTienView
                       allRecords={allRecords}
+                      budgetTransfers={budgetTransfers}
                       selectedMonth={selectedMonth}
                       budgetRollover={memoizedRolloverResult}
                       onOpenAddWithPreset={(preset) => {
