@@ -925,7 +925,7 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
     const netBalance = effectiveIncome - totalExpense;
 
     // Distinct cycle calculations for BE Corp (26–25) & Credit (20–19) over allRecords
-    // (advances to active open cycle when viewing current calendar month, matching Check tiền 100%)
+    // locked strictly 1-to-1 per selected month (Check tiền keeps realtime open cycles)
     const cycleSummary = computeDashboardBillingCycles(allRecords, {
       selectedMonths,
       isAllMonthsSelected,

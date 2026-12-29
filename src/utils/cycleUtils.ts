@@ -117,22 +117,16 @@ export function getRealtimeBillingCycleRange(
 }
 
 /**
- * Resolves the Dashboard billing cycle range for a single selected month:
- * - When viewing the current calendar month (matching `referenceDate`), uses the active open cycle
- *   (`getActiveBillingCycleRange`) so BE Corp (26–25) and Credit (20–19) advance immediately on days 26–31 / 20–31
- *   and match Check tiền 100%.
- * - When viewing any past (or non-current) month, uses the fixed billing cycle for that month (`getBillingCycleRange`).
+ * Resolves the Dashboard billing cycle range strictly 1-to-1 for the selected month `YYYY-MM`:
+ * - BE Corp (26–25): 26/(M-1) – 25/M (e.g., 2026-12 -> 26/11/2026 – 25/12/2026)
+ * - Credit (20–19): 20/(M-1) – 19/M (e.g., 2026-12 -> 20/11/2026 – 19/12/2026)
+ * (Tab Check tiền keeps using `getRealtimeBillingCycleRange` / `getActiveBillingCycleRange`.)
  */
 export function getDashboardBillingCycleRange(
   monthKey: string,
   startDay: number,
-  endDay: number,
-  referenceDate: Date = new Date()
+  endDay: number
 ): CycleRange {
-  const currentMonthKey = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`;
-  if (monthKey === currentMonthKey) {
-    return getActiveBillingCycleRange(startDay, endDay, referenceDate);
-  }
   return getBillingCycleRange(monthKey, startDay, endDay);
 }
 
@@ -150,8 +144,7 @@ export interface DashboardCycleSummary {
 /**
  * Computes Dashboard BE Corp & Credit cycle ranges and totals across `allRecords`
  * (never pre-sliced to a single calendar month) while excluding budget transfers.
- * - Single month matching today's YYYY-MM -> active open cycle (`getActiveBillingCycleRange`).
- * - Single past/other month -> fixed cycle for that month (`getBillingCycleRange`).
+ * - Single selected month -> fixed 1-to-1 cycle for that month (`getBillingCycleRange`).
  * - Multiple selected months -> union of `getBillingCycleRange` across selected months.
  * - All months selected -> all external expense records across all time.
  */
@@ -173,25 +166,27 @@ export function computeDashboardBillingCycles<T extends {
     beCorpEndDay: number;
     creditStartDay: number;
     creditEndDay: number;
-    referenceDate?: Date;
     categoriesFilter?: Set<string>;
   }
 ): DashboardCycleSummary {
-  const referenceDate = options.referenceDate ?? new Date();
   const isSingleMonthSelection = !options.isAllMonthsSelected && options.selectedMonths.length === 1;
-  const singleMonthKey = isSingleMonthSelection ? options.selectedMonths[0] : options.fallbackMonth;
-
-  const activeBeCycle = isSingleMonthSelection
-    ? getDashboardBillingCycleRange(singleMonthKey, options.beCorpStartDay, options.beCorpEndDay, referenceDate)
+  const targetMonthKey = isSingleMonthSelection
+    ? options.selectedMonths[0]
     : options.isAllMonthsSelected
-      ? getDashboardBillingCycleRange(options.fallbackMonth, options.beCorpStartDay, options.beCorpEndDay, referenceDate)
-      : getBillingCycleRange(options.selectedMonths[0] || options.fallbackMonth, options.beCorpStartDay, options.beCorpEndDay);
+      ? options.fallbackMonth
+      : options.selectedMonths[0] || options.fallbackMonth;
 
-  const activeCreditCycle = isSingleMonthSelection
-    ? getDashboardBillingCycleRange(singleMonthKey, options.creditStartDay, options.creditEndDay, referenceDate)
-    : options.isAllMonthsSelected
-      ? getDashboardBillingCycleRange(options.fallbackMonth, options.creditStartDay, options.creditEndDay, referenceDate)
-      : getBillingCycleRange(options.selectedMonths[0] || options.fallbackMonth, options.creditStartDay, options.creditEndDay);
+  const activeBeCycle = getDashboardBillingCycleRange(
+    targetMonthKey,
+    options.beCorpStartDay,
+    options.beCorpEndDay
+  );
+
+  const activeCreditCycle = getDashboardBillingCycleRange(
+    targetMonthKey,
+    options.creditStartDay,
+    options.creditEndDay
+  );
 
   const beRanges = options.isAllMonthsSelected
     ? []

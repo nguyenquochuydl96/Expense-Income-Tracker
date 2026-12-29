@@ -54,7 +54,8 @@ export function creditStatementStatus(
   }
 
   const days = Math.round((closeDate.getTime() - todayMidnight.getTime()) / 86_400_000);
-  if (days < 0 || days > 31) return null;
+  if (days < -31 || days > 31) return null;
+  if (days < 0) return 'Đã chốt kỳ';
   return days === 0 ? 'Chốt hôm nay' : `Còn ${days} ngày chốt`;
 }
 
@@ -164,7 +165,17 @@ export const KinloBankAccountsCard: React.FC<KinloBankAccountsCardProps> = React
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-xs sm:text-sm font-bold text-white">Thẻ tín dụng</span>
-                  {creditStatus && <span className="shrink-0 max-w-[9rem] truncate rounded-full border border-sky-400/30 bg-sky-400/15 px-2 py-0.5 text-[10px] font-semibold text-sky-100">{creditStatus}</span>}
+                  {creditStatus && (
+                    <span
+                      className={`shrink-0 max-w-[9rem] truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        creditStatus === 'Đã chốt kỳ'
+                          ? 'border-white/20 bg-white/10 text-teal-100/80'
+                          : 'border-sky-400/30 bg-sky-400/15 text-sky-100'
+                      }`}
+                    >
+                      {creditStatus}
+                    </span>
+                  )}
                 </div>
                 <span className="block truncate text-[11px] text-teal-100/60 font-mono-tabular mt-0.5">{creditRangeLabel} · {creditCount} giao dịch</span>
               </div>
