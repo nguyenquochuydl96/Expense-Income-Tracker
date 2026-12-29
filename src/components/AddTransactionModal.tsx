@@ -499,20 +499,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 16 }}
             transition={{ type: 'spring', damping: 26, stiffness: 360 }}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden my-auto transition-all cursor-default text-slate-900 dark:text-slate-100"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden my-auto transition-all cursor-default text-slate-900 dark:text-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
-          <div>
-            <h2 id="add-tx-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
+          <div className="min-w-0">
+            <h2 id="add-tx-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
               {modalMode === 'Transfer'
                 ? 'Chuyển ngân sách giữa 2 danh mục'
                 : modalMode === 'Expenses'
                 ? 'Thêm khoản chi tiêu mới'
                 : 'Thêm khoản thu nhập mới'}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1 sm:line-clamp-none">
               {modalMode === 'Transfer'
                 ? 'Điều chuyển hạn mức ngân sách mà không làm thay đổi tổng ngân sách gia đình'
                 : modalMode === 'Expenses'
@@ -523,14 +523,15 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+            className="shrink-0 min-h-[44px] min-w-[44px] p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
             aria-label="Đóng cửa sổ thêm giao dịch"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-3.5 sm:space-y-4">
           {/* Target Mode Switcher (3 Tabs) */}
           <div>
             <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/80 dark:bg-slate-800/90 rounded-xl border border-slate-300/60 dark:border-slate-700/80">
@@ -1098,19 +1099,21 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           )}
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          </div>
+
+          {/* Actions (always pinned inside viewport) */}
+          <div className="shrink-0 flex items-center justify-end gap-2.5 sm:gap-3 px-4 sm:px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer flex items-center justify-center focus-visible:ring-2 focus-visible:ring-teal-500/60"
+              className="min-h-[44px] px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer flex items-center justify-center whitespace-nowrap focus-visible:ring-2 focus-visible:ring-teal-500/60"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className={`min-h-[44px] px-5 py-2 text-xs font-semibold text-white disabled:opacity-50 rounded-lg transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-500/60 ${
+              className={`min-h-[44px] px-4 sm:px-5 py-2 text-xs font-semibold text-white disabled:opacity-50 rounded-lg transition-colors flex items-center justify-center gap-1.5 sm:gap-2 shadow-xs cursor-pointer whitespace-nowrap focus-visible:ring-2 focus-visible:ring-teal-500/60 ${
                 modalMode === 'Transfer'
                   ? 'bg-purple-700 hover:bg-purple-800'
                   : sheetType === 'Expenses'
@@ -1120,18 +1123,18 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             >
               {modalMode === 'Transfer' ? (
                 <>
-                  <ArrowLeftRight className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Đang chuyển...' : 'Xác nhận chuyển ngân sách'}</span>
+                  <ArrowLeftRight className="w-4 h-4 shrink-0" />
+                  <span>{isSubmitting ? 'Đang chuyển...' : 'Xác nhận chuyển'}</span>
                 </>
               ) : (
                 <>
-                  <Check className="w-4 h-4" />
+                  <Check className="w-4 h-4 shrink-0" />
                   <span>
                     {isSubmitting
                       ? 'Đang ghi vào Sheet...'
                       : `Lưu vào ${sheetType === 'Expenses' ? 'Chi tiêu' : 'Thu nhập'}`}
                   </span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </>
               )}
             </button>

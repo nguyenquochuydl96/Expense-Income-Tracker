@@ -188,10 +188,7 @@ html.dark .kinlo-btn-secondary:hover,
 }
 
 /* Kinlo Magnetic & Interactive Elements (GPU Layer Optimization) */
-.magnetic {
-  display: inline-flex;
-}
-
+/* Keep display unforced here so Tailwind responsive visibility utilities (hidden md:inline-flex) always win */
 @media (hover: hover) and (pointer: fine) {
   .magnetic:hover,
   [data-lift]:hover {

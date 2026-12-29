@@ -78,7 +78,7 @@ describe('Challenger M3.1: Short Screen & Virtual Keyboard Viewport Stress Oracl
     // 3. MonthlyReportCardModal
     expect(reportModal.includes('items-start sm:items-center')).toBe(true);
     expect(reportModal.includes('overflow-y-auto')).toBe(true);
-    expect(reportModal.includes('max-h-[92vh] flex flex-col')).toBe(true);
+    expect(reportModal.includes('max-h-[90dvh] flex flex-col')).toBe(true);
     expect(reportModal.includes('min-h-[44px] min-w-[44px]')).toBe(true);
     expect(reportModal.includes('aria-label="Đóng báo cáo tháng"')).toBe(true);
 
@@ -89,13 +89,13 @@ describe('Challenger M3.1: Short Screen & Virtual Keyboard Viewport Stress Oracl
     expect(pwaModal.includes('aria-label="Đóng cửa sổ cài đặt"')).toBe(true);
   });
 
-  test('CH3.1.3: CalendarHeatmapView day details modal handles constrained height via max-h-[85vh] and internal scrolling', () => {
+  test('CH3.1.3: CalendarHeatmapView day details modal handles constrained height via max-h-[85dvh] and internal scrolling', () => {
     const calCode = readProjectFile('src/components/CalendarHeatmapView.tsx');
 
-    expect(calCode.includes('max-h-[85vh] flex flex-col')).toBe(true);
+    expect(calCode.includes('max-h-[85dvh] flex flex-col')).toBe(true);
     expect(calCode.includes('flex-1 overflow-y-auto')).toBe(true);
     expect(calCode.includes('aria-label="Đóng chi tiết ngày"')).toBe(true);
-    expect(calCode.includes('min-h-[36px] min-w-[36px]')).toBe(true);
+    expect(calCode.includes('min-h-[44px] min-w-[44px]')).toBe(true);
   });
 });
 

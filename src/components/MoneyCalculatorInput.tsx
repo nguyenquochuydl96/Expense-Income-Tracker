@@ -556,7 +556,10 @@ export const MoneyCalculatorInput: React.FC<MoneyCalculatorInputProps> = ({
           onClick={closeCalculator}
         >
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xs sm:max-w-sm shadow-2xl overflow-hidden p-4 space-y-3.5 animate-in zoom-in-95 duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Máy tính cộng trừ tiền"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xs sm:max-w-sm max-h-[90dvh] overflow-y-auto shadow-2xl p-4 space-y-3.5 animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Calculator Header */}

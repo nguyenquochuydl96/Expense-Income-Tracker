@@ -154,3 +154,27 @@ test('Dot 2 Validation: zero-amount (0 ₫) transactions are rejected while posi
   assert.equal(validateTransactionAmount(50000), null);
   assert.equal(validateTransactionAmount(-50000), null);
 });
+
+test('Mobile UI Overflow Guard: .magnetic never overrides Tailwind hidden, modals pin footers inside 90dvh, and reconcile date inputs fit 360px', () => {
+  const root = process.cwd();
+  const cssSrc = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
+  assert.doesNotMatch(cssSrc, /\.magnetic\s*\{[^}]*display\s*:/);
+
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /hidden md:inline-flex[^"]*["']\s*\r?\n\s*aria-label="Thêm giao dịch mới"/);
+
+  for (const modalRel of [
+    'src/components/AddTransactionModal.tsx',
+    'src/components/EditTransactionModal.tsx',
+    'src/components/PwaInstallModal.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(root, modalRel), 'utf8');
+    assert.match(src, /max-h-\[90dvh\]\s+flex\s+flex-col/, `${modalRel} must cap height at 90dvh with flex-col`);
+    assert.match(src, /flex-1\s+overflow-y-auto/, `${modalRel} must scroll body inside flex-1`);
+    assert.match(src, /shrink-0/, `${modalRel} must pin header/footer with shrink-0`);
+  }
+
+  const reconcileSrc = fs.readFileSync(path.join(root, 'src/components/ReconcileCheckTienView.tsx'), 'utf8');
+  const dateRangeMatches = reconcileSrc.match(/grid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/g) || [];
+  assert.equal(dateRangeMatches.length, 2, 'BE Corp and Credit date ranges must use shrinkable 360px-safe grid tracks');
+});

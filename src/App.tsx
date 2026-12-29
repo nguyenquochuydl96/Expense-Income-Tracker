@@ -2213,10 +2213,10 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
       {/* Main Container Wrapper */}
       <div className="flex-1 flex flex-col transition-all">
         {/* ═══════ HEADER: KINLO FLOATING GLASS ═══════ */}
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-4">
-          <header className="w-full px-4 sm:px-6 py-3 rounded-2xl sm:rounded-3xl bg-[var(--glass)] backdrop-blur-xl border border-[var(--line)] shadow-[var(--shadow)] flex flex-wrap items-center justify-between gap-3 text-[var(--ink)] transition-all">
+        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-4">
+          <header className="w-full px-3 sm:px-6 py-2.5 sm:py-3 rounded-2xl sm:rounded-3xl bg-[var(--glass)] backdrop-blur-xl border border-[var(--line)] shadow-[var(--shadow)] flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-[var(--ink)] transition-all">
             {/* Left Brand Badge (Duo Avatars: Heo & Mèo) */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <div
                 role="button"
                 tabIndex={0}
@@ -2234,16 +2234,16 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
                 <BrandAvatarLogo size="sm" />
               </div>
 
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--ink)]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--ink)] truncate">
                     Heo &amp; Mèo
                   </h1>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--card-2)] text-[var(--accent-text)] border border-[var(--line)]">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--card-2)] text-[var(--accent-text)] border border-[var(--line)] shrink-0">
                     Finance
                   </span>
                 </div>
-                <span className="text-[11px] text-[var(--muted)] block font-medium">
+                <span className="text-[11px] text-[var(--muted)] block font-medium truncate">
                   Sổ chi tiêu của ba mẹ Chuối, Đậu, Vịt
                 </span>
               </div>
@@ -2295,7 +2295,7 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
             </nav>
 
             {/* Right Action Controls */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {/* Theme Toggle Button (☀️ Sáng / 🌙 Tối) */}
               <button
                 type="button"
@@ -2870,14 +2870,15 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 16 }}
               transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 cursor-default"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl cursor-default"
               onClick={(e) => e.stopPropagation()}
             >
+              <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
                   <Trash2 className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 id="delete-dialog-title" className="text-base font-bold text-slate-900 dark:text-slate-100">Xác nhận xóa giao dịch</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Bạn có chắc chắn muốn xóa vĩnh viễn giao dịch này?
@@ -2886,26 +2887,26 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
               </div>
 
               <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Mục chi tiêu:</span>
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">{deletingTransaction.purchaseItem}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400 shrink-0">Mục chi tiêu:</span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-100 text-right truncate">{deletingTransaction.purchaseItem}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-slate-500 dark:text-slate-400">Ngày:</span>
                   <span className="font-mono-tabular text-slate-700 dark:text-slate-300">{deletingTransaction.purchaseDate}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-slate-500 dark:text-slate-400">Danh mục:</span>
                   <span className="text-slate-700 dark:text-slate-300">{deletingTransaction.category}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-slate-500 dark:text-slate-400">Số tiền:</span>
                   <span className="font-mono-tabular whitespace-nowrap font-bold text-rose-700 dark:text-rose-400">
                     {isPrivate ? '•••••• ₫' : formatCurrency(deletingTransaction.amount)}
                   </span>
                 </div>
                 {deletingTransaction.rowIndex && (
-                  <div className="flex justify-between border-t border-slate-200/80 dark:border-slate-700 pt-1.5 mt-1.5">
+                  <div className="flex justify-between gap-2 border-t border-slate-200/80 dark:border-slate-700 pt-1.5 mt-1.5">
                     <span className="text-slate-500 dark:text-slate-400">Mã giao dịch:</span>
                     <span className="font-mono-tabular text-teal-700 dark:text-teal-400 font-medium">
                       {deletingTransaction.sheetType === 'Income' ? 'Thu nhập' : 'Chi tiêu'} #{deletingTransaction.rowIndex}
@@ -2917,13 +2918,14 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
               <p className="text-xs text-rose-600 dark:text-rose-300 bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg p-2.5">
                 ⚠️ Thao tác này sẽ xóa vĩnh viễn giao dịch khỏi hệ thống và cập nhật lại toàn bộ ngân sách. Không thể hoàn tác.
               </p>
+              </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="shrink-0 flex items-center justify-end gap-2 px-5 sm:px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   disabled={isDeleting}
                   onClick={() => setDeletingTransaction(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Hủy bỏ
                 </button>
@@ -2931,7 +2933,7 @@ function AuthenticatedApp({ onLock }: { onLock: () => void }) {
                   type="button"
                   disabled={isDeleting}
                   onClick={handleConfirmDelete}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 active:bg-rose-800 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 active:bg-rose-800 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {isDeleting ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
                 </button>

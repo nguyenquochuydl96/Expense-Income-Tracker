@@ -120,7 +120,7 @@ export const CategoryDailyAllowanceStrip: React.FC<CategoryDailyAllowanceStripPr
             <SlidersHorizontal className="w-3.5 h-3.5" /> Chọn mục ({tracked.length}) <ChevronDown className={`w-3 h-3 transition-transform ${isPickerOpen ? 'rotate-180' : ''}`} />
           </button>
           {isPickerOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1 w-56 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-lg">
+            <div className="absolute right-0 top-full z-20 mt-1 w-56 max-w-[calc(100vw-2rem)] max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-lg">
               {allCategories.map((item) => {
                 const checked = selected.includes(item.category);
                 return <button key={item.category} type="button" onClick={() => toggle(item.category)} className="w-full min-h-[40px] sm:min-h-[32px] px-2 py-1 text-left text-xs rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">

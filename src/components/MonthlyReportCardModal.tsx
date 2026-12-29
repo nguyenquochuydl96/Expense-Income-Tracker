@@ -769,7 +769,7 @@ export const MonthlyReportCardModal: React.FC<MonthlyReportCardModalProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0, rotateX: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 24, rotateX: 6 }}
               transition={{ type: 'spring', damping: 26, stiffness: 280 }}
-              className="relative bg-slate-950 text-white rounded-3xl shadow-2xl border border-slate-700/80 overflow-hidden max-h-[92vh] flex flex-col"
+              className="relative bg-slate-950 text-white rounded-3xl shadow-2xl border border-slate-700/80 overflow-hidden max-h-[90dvh] flex flex-col"
             >
               {/* Top Navigation Bar: Close & Mobile Tab Switcher */}
               <div className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3.5 border-b border-slate-800/80 bg-slate-900/90 shrink-0">

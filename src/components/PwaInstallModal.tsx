@@ -66,18 +66,20 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 16 }}
             transition={{ type: 'spring', damping: 26, stiffness: 360 }}
-            className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative cursor-default my-auto"
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 relative cursor-default my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-3 right-3 min-h-[44px] min-w-[44px] p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center justify-center"
+          className="absolute top-2.5 right-2.5 z-10 min-h-[44px] min-w-[44px] p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center justify-center"
           aria-label="Đóng cửa sổ cài đặt"
         >
           <X className="w-5 h-5" />
         </button>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 pb-3">
 
         {/* Brand Icon */}
         <div className="flex flex-col items-center text-center mb-4">
@@ -142,11 +144,13 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
           </div>
         )}
 
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-center">
+        </div>
+
+        <div className="shrink-0 px-5 sm:px-6 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-center bg-white dark:bg-slate-900">
           <button
             type="button"
             onClick={onClose}
-            className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="min-h-[44px] px-6 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer flex items-center justify-center"
           >
             Đóng
           </button>

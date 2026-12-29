@@ -420,13 +420,16 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
           onClick={() => setSelectedDateStr(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 dark:border-slate-800 relative space-y-4 max-h-[85vh] flex flex-col cursor-default"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-day-modal-title"
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-2xl border border-slate-200 dark:border-slate-800 relative space-y-3.5 sm:space-y-4 max-h-[85dvh] flex flex-col cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="min-w-0">
+                <h3 id="calendar-day-modal-title" className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <span>Ngày {selectedDay.dayNum}/{month}/{year}</span>
                   {selectedDay.isToday && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-teal-100 dark:bg-teal-950/80 text-teal-800 dark:text-teal-300">
@@ -453,7 +456,7 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
               <button
                 type="button"
                 onClick={() => setSelectedDateStr(null)}
-                className="min-h-[36px] min-w-[36px] p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center justify-center"
+                className="shrink-0 min-h-[44px] min-w-[44px] p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center justify-center"
                 aria-label="Đóng chi tiết ngày"
               >
                 <X className="w-4 h-4" />
@@ -518,7 +521,7 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
             </div>
 
             {/* Footer action */}
-            <div className="border-t border-slate-100 dark:border-slate-800 pt-3 flex items-center justify-between gap-2">
+            <div className="shrink-0 border-t border-slate-100 dark:border-slate-800 pt-3 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -528,7 +531,7 @@ export const CalendarHeatmapView: React.FC<CalendarHeatmapViewProps> = React.mem
                     sheetType: 'Expenses',
                   });
                 }}
-                className="w-full py-2 px-3 text-xs font-bold text-white bg-indigo-950 hover:bg-indigo-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full min-h-[44px] py-2 px-3 text-xs font-bold text-white bg-indigo-950 hover:bg-indigo-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5 text-amber-300" />
                 <span>Thêm giao dịch ngày {selectedDay.dayNum}/{month}</span>

@@ -660,7 +660,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           TAB 1: ĐỐI SOÁT CHECK TIỀN (LŨY KẾ THU − CHI + CREDIT KỲ SAO KÊ)
           ═══════════════════════════════════════════════════════════════════ */}
       {activeSubTab === 'reconcile' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-2xs space-y-6">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 shadow-2xs space-y-5 sm:space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -933,7 +933,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           TAB 2: VÍ & TÀI KHOẢN (4 NGUỒN TIỀN CÓ SẴN CHO HEO & MÈO)
           ═══════════════════════════════════════════════════════════════════ */}
       {activeSubTab === 'accounts' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-2xs space-y-6">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 shadow-2xs space-y-5 sm:space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -1098,7 +1098,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           TAB 3: CHU TRÌNH BE CORP (TRỢ CẤP 2.5TR/THÁNG & SORT NGÀY GẦN NHẤT)
           ═══════════════════════════════════════════════════════════════════ */}
       {activeSubTab === 'becorp' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-2xs space-y-6">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 shadow-2xs space-y-5 sm:space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -1129,21 +1129,21 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           </div>
 
           {/* Date range inputs */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50/50 dark:bg-amber-950/30 p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/60 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-amber-50/50 dark:bg-amber-950/30 p-3 sm:p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/60 text-xs">
             <span className="font-bold text-amber-950 dark:text-amber-200">Khoảng ngày chu kỳ BE Corp:</span>
-            <div className="flex items-center gap-2 font-mono-tabular">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto font-mono-tabular">
               <input
                 type="date"
                 value={beStartDate}
                 onChange={(e) => setBeStartDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg font-semibold text-slate-800 dark:text-slate-100"
+                className="w-full min-w-0 px-2 sm:px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg font-semibold text-xs text-slate-800 dark:text-slate-100"
               />
-              <span className="text-amber-800 dark:text-amber-300 font-bold">đến</span>
+              <span className="text-amber-800 dark:text-amber-300 font-bold shrink-0">đến</span>
               <input
                 type="date"
                 value={beEndDate}
                 onChange={(e) => setBeEndDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg font-semibold text-slate-800 dark:text-slate-100"
+                className="w-full min-w-0 px-2 sm:px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-lg font-semibold text-xs text-slate-800 dark:text-slate-100"
               />
             </div>
           </div>
@@ -1322,7 +1322,7 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           TAB 4: CHU KỲ SAO KÊ THẺ CREDIT (SORT NGÀY GẦN NHẤT TỚI XA NHẤT)
           ═══════════════════════════════════════════════════════════════════ */}
       {activeSubTab === 'credit' && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-2xs space-y-6">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 shadow-2xs space-y-5 sm:space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -1353,21 +1353,21 @@ export const ReconcileCheckTienView: React.FC<ReconcileCheckTienViewProps> = Rea
           </div>
 
           {/* Date range inputs */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-indigo-50/50 dark:bg-indigo-950/30 p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 sm:p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 text-xs">
             <span className="font-bold text-indigo-950 dark:text-indigo-200">Khoảng ngày chu kỳ sao kê Credit:</span>
-            <div className="flex items-center gap-2 font-mono-tabular">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto font-mono-tabular">
               <input
                 type="date"
                 value={creditStartDate}
                 onChange={(e) => setCreditStartDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700 rounded-lg font-semibold text-slate-800 dark:text-slate-100"
+                className="w-full min-w-0 px-2 sm:px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700 rounded-lg font-semibold text-xs text-slate-800 dark:text-slate-100"
               />
-              <span className="text-indigo-800 dark:text-indigo-300 font-bold">đến</span>
+              <span className="text-indigo-800 dark:text-indigo-300 font-bold shrink-0">đến</span>
               <input
                 type="date"
                 value={creditEndDate}
                 onChange={(e) => setCreditEndDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700 rounded-lg font-semibold text-slate-800 dark:text-slate-100"
+                className="w-full min-w-0 px-2 sm:px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700 rounded-lg font-semibold text-xs text-slate-800 dark:text-slate-100"
               />
             </div>
           </div>
