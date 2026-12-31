@@ -16,6 +16,8 @@ import {
   STORAGE_KEY_WEB_APP_URL,
 } from '../../src/services/appsScriptService';
 import { validateTransactionAmount } from '../../src/components/AddTransactionModal';
+import { INCOME_CATEGORIES } from '../../src/types/finance';
+import { GENERAL_INCOME_CATEGORIES } from '../../src/utils/budgetUtils';
 
 test('Dot 2 Privacy: matchesLedgerSearch hides numeric amount in Privacy Mode, and CashflowSegmentedBar hides amounts in aria-label', () => {
   const sample = {
@@ -177,4 +179,35 @@ test('Mobile UI Overflow Guard: .magnetic never overrides Tailwind hidden, modal
   const reconcileSrc = fs.readFileSync(path.join(root, 'src/components/ReconcileCheckTienView.tsx'), 'utf8');
   const dateRangeMatches = reconcileSrc.match(/grid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/g) || [];
   assert.equal(dateRangeMatches.length, 2, 'BE Corp and Credit date ranges must use shrinkable 360px-safe grid tracks');
+});
+
+test('Income Categories Consolidation: INCOME_CATEGORIES has Lương Heo & Lương Mèo (no duplicates), removes old salary names, keeps Công đoàn categories', () => {
+  const list = Array.from(INCOME_CATEGORIES) as string[];
+  assert.equal(new Set(list).size, list.length, 'INCOME_CATEGORIES must not contain duplicate entries');
+  assert.equal(list.includes('Lương Heo'), true);
+  assert.equal(list.includes('Lương Mèo'), true);
+  assert.equal(list.includes('Lương Yes4All'), false);
+  assert.equal(list.includes('Lương BE'), false);
+  assert.equal(list.includes('Công đoàn Yes4All'), true);
+  assert.equal(list.includes('Công đoàn BE'), true);
+
+  // GENERAL_INCOME_CATEGORIES stays aligned
+  assert.equal(GENERAL_INCOME_CATEGORIES.has('lương heo'), true);
+  assert.equal(GENERAL_INCOME_CATEGORIES.has('lương mèo'), true);
+  assert.equal(GENERAL_INCOME_CATEGORIES.has('lương yes4all'), false);
+  assert.equal(GENERAL_INCOME_CATEGORIES.has('lương be'), false);
+  assert.equal(GENERAL_INCOME_CATEGORIES.has('công đoàn yes4all'), true);
+  assert.equal(GENERAL_INCOME_CATEGORIES.has('công đoàn be'), true);
+
+  // apps-script/Code.gs reference list stays synchronized
+  const codeGs = fs.readFileSync(path.join(process.cwd(), 'apps-script/Code.gs'), 'utf8');
+  const match = codeGs.match(/const INCOME_CATEGORIES = \[([\s\S]*?)\];/);
+  assert.ok(match, 'apps-script/Code.gs must define INCOME_CATEGORIES');
+  const gsBlock = match[1];
+  assert.equal(gsBlock.includes("'Lương Heo'"), true);
+  assert.equal(gsBlock.includes("'Lương Mèo'"), true);
+  assert.equal(gsBlock.includes("'Lương Yes4All'"), false);
+  assert.equal(gsBlock.includes("'Lương BE'"), false);
+  assert.equal(gsBlock.includes("'Công đoàn Yes4All'"), true);
+  assert.equal(gsBlock.includes("'Công đoàn BE'"), true);
 });

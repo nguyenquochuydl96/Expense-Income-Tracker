@@ -22,7 +22,7 @@ describe('Challenger M1.1: Multi-Month Budget Rollover with NetTransfer', () => 
       purchaseDate: '10/01/2026',
       isoDate: '2026-10-01',
       monthKey: '2026-10',
-      category: 'Lương Yes4All',
+      category: 'Lương Heo',
       purchaseItem: 'Lương tháng 10',
       amount: 51000000,
       beCorp: 0,
@@ -68,9 +68,9 @@ describe('Challenger M1.1: Multi-Month Budget Rollover with NetTransfer', () => 
   test('M1.1.2: Multi-month cascading transfers across 3 months preserve net budget equilibrium', () => {
     // 3 Months of Income (August, September, October 2026)
     const incomes: TransactionRecord[] = [
-      { id: 'i-08', sheetType: 'Income', purchaseDate: '08/01/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-      { id: 'i-09', sheetType: 'Income', purchaseDate: '09/01/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-      { id: 'i-10', sheetType: 'Income', purchaseDate: '10/01/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i-08', sheetType: 'Income', purchaseDate: '08/01/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i-09', sheetType: 'Income', purchaseDate: '09/01/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i-10', sheetType: 'Income', purchaseDate: '10/01/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
     // Transfers:
@@ -109,9 +109,9 @@ describe('Challenger M1.1: Multi-Month Budget Rollover with NetTransfer', () => 
     // Simulate CategoryBudgetTable's currentViewStats logic for multi-month selection
     const selectedMonths = ['2026-08', '2026-09', '2026-10'];
     const incomes: TransactionRecord[] = [
-      { id: 'i1', sheetType: 'Income', purchaseDate: '08/01/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-      { id: 'i2', sheetType: 'Income', purchaseDate: '09/01/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
-      { id: 'i3', sheetType: 'Income', purchaseDate: '10/01/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '08/01/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i2', sheetType: 'Income', purchaseDate: '09/01/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i3', sheetType: 'Income', purchaseDate: '10/01/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
     const transfers: BudgetTransferRecord[] = [
       { id: 'bt-1', date: '08/10/2026', isoDate: '2026-08-10', monthKey: '2026-08', fromCategory: 'Tiết kiệm', toCategory: 'Ăn uống', amount: 1000000, description: 'Ăn', source: 'local_new' },

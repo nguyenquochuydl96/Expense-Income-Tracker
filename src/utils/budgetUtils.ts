@@ -107,12 +107,10 @@ export function getBudgetEraForMonth(mKey: string): BudgetEraConfig {
 
 // General income categories (salary / shared household income split by %):
 export const GENERAL_INCOME_CATEGORIES = new Set([
-  'lương yes4all',
-  'lương be',
-  'công đoàn yes4all',
-  'công đoàn be',
   'lương heo',
   'lương mèo',
+  'công đoàn yes4all',
+  'công đoàn be',
   'chứng khoán',
   'bán hàng',
   'khác',

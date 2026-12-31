@@ -67,7 +67,7 @@ describe('Tier 1 - Feature 1: Ledger CRUD Operations & Query Filtering', () => {
       },
       {
         id: '2', sheetType: 'Income', purchaseDate: '10/5/2026', isoDate: '2026-10-05', monthKey: '2026-10',
-        category: 'Lương Yes4All', purchaseItem: 'Lương T10', amount: 30000000, beCorp: 0, credit: 0, source: 'google_sheet'
+        category: 'Lương Heo', purchaseItem: 'Lương T10', amount: 30000000, beCorp: 0, credit: 0, source: 'google_sheet'
       },
       {
         id: '3', sheetType: 'Expenses', purchaseDate: '9/28/2026', isoDate: '2026-09-28', monthKey: '2026-09',
@@ -228,7 +228,7 @@ describe('Tier 1 - Feature 2: Google Sheet Synchronization & Row Management', ()
       purchaseDate: '10/05/2026',
       isoDate: '2026-10-05',
       monthKey: '2026-10',
-      category: 'Lương Yes4All',
+      category: 'Lương Heo',
       purchaseItem: 'Lương tháng 10',
       amount: 32000000,
       beCorp: 0,
@@ -311,7 +311,7 @@ describe('Tier 1 - Feature 3: Multi-Month Budget Rollover Engine', () => {
   test('T1.F3.1: Historical era (T4-T7 2026) computes base budget with 47.5M ratios', () => {
     const incomeRecord: TransactionRecord = {
       id: 'inc-apr', sheetType: 'Income', purchaseDate: '4/5/2026', isoDate: '2026-04-05', monthKey: '2026-04',
-      category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     const result = computeMultiMonthRollover([incomeRecord], [], {}, 'full');
@@ -328,7 +328,7 @@ describe('Tier 1 - Feature 3: Multi-Month Budget Rollover Engine', () => {
   test('T1.F3.2: Current era (T8-T10 2026) computes base budget with 51M ratios', () => {
     const incomeRecord: TransactionRecord = {
       id: 'inc-oct', sheetType: 'Income', purchaseDate: '10/5/2026', isoDate: '2026-10-05', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     const result = computeMultiMonthRollover([incomeRecord], [], {}, 'full');
@@ -345,11 +345,11 @@ describe('Tier 1 - Feature 3: Multi-Month Budget Rollover Engine', () => {
   test('T1.F3.3: Full rollover carries both surplus and deficit forward across months', () => {
     const records: TransactionRecord[] = [
       // Month 1 (2026-08): Income 51M. Base budget Ăn uống = 7M
-      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Month 1 expense: Spent 6M -> Remaining +1M surplus
       { id: 'e1', sheetType: 'Expenses', purchaseDate: '8/15/2026', isoDate: '2026-08-15', monthKey: '2026-08', category: 'Ăn uống', purchaseItem: 'Food', amount: 6000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Month 2 (2026-09): Income 51M. Base budget Ăn uống = 7M
-      { id: 'i2', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i2', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Month 2 expense: Spent 9M
       { id: 'e2', sheetType: 'Expenses', purchaseDate: '9/15/2026', isoDate: '2026-09-15', monthKey: '2026-09', category: 'Ăn uống', purchaseItem: 'Food', amount: 9000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
@@ -372,10 +372,10 @@ describe('Tier 1 - Feature 3: Multi-Month Budget Rollover Engine', () => {
   test('T1.F3.4: Deficit-only rollover mode ignores positive surpluses and carries only deficits', () => {
     const records: TransactionRecord[] = [
       // Month 1: 51M income, Ăn uống spent 5M -> +2M surplus
-      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'e1', sheetType: 'Expenses', purchaseDate: '8/15/2026', isoDate: '2026-08-15', monthKey: '2026-08', category: 'Ăn uống', purchaseItem: 'Food', amount: 5000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Month 2: 51M income
-      { id: 'i2', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i2', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
     const result = computeMultiMonthRollover(records, [], {}, 'deficit_only');
@@ -389,10 +389,10 @@ describe('Tier 1 - Feature 3: Multi-Month Budget Rollover Engine', () => {
   test('T1.F3.5: None rollover mode resets carryover to 0 regardless of prior balance', () => {
     const records: TransactionRecord[] = [
       // Month 1: Overspent by 3M
-      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'e1', sheetType: 'Expenses', purchaseDate: '8/15/2026', isoDate: '2026-08-15', monthKey: '2026-08', category: 'Ăn uống', purchaseItem: 'Food', amount: 10000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Month 2
-      { id: 'i2', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i2', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
     const result = computeMultiMonthRollover(records, [], {}, 'none');
@@ -579,8 +579,8 @@ describe('Tier 1 - Feature 6: Credit Card Billing Cycle 20–19', () => {
 describe('Tier 1 - Feature 7: Dedicated Income Category Allocations', () => {
   test('T1.F7.1: Identify dedicated income vs general shared salary income', () => {
     // General incomes
-    expect(getDedicatedExpenseCategory('Lương Yes4All')).toBeNull();
-    expect(getDedicatedExpenseCategory('Lương BE')).toBeNull();
+    expect(getDedicatedExpenseCategory('Lương Heo')).toBeNull();
+    expect(getDedicatedExpenseCategory('Lương Mèo')).toBeNull();
     expect(getDedicatedExpenseCategory('Công đoàn Yes4All')).toBeNull();
     expect(getDedicatedExpenseCategory('Chứng khoán')).toBeNull();
 
@@ -593,7 +593,7 @@ describe('Tier 1 - Feature 7: Dedicated Income Category Allocations', () => {
   test('T1.F7.2: Dedicated income is added 100% to target category base budget', () => {
     const records: TransactionRecord[] = [
       // General income: 51M -> Ăn uống gets 7M, Giải trí Heo gets 1M
-      { id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Dedicated income: 3M specifically for 'Giải trí Heo'
       { id: 'i2', sheetType: 'Income', purchaseDate: '10/5/2026', isoDate: '2026-10-05', monthKey: '2026-10', category: 'Giải trí Heo', purchaseItem: 'Freelance Heo', amount: 3000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
@@ -611,7 +611,7 @@ describe('Tier 1 - Feature 7: Dedicated Income Category Allocations', () => {
 
   test('T1.F7.3: Dedicated income does not inflate base budget of other categories', () => {
     const records: TransactionRecord[] = [
-      { id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'i2', sheetType: 'Income', purchaseDate: '10/5/2026', isoDate: '2026-10-05', monthKey: '2026-10', category: 'Du lịch', purchaseItem: 'Bonus du lịch', amount: 10000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
@@ -638,10 +638,10 @@ describe('Tier 1 - Feature 7: Dedicated Income Category Allocations', () => {
   test('T1.F7.5: Dedicated income rolls over to subsequent months under full rollover', () => {
     const records: TransactionRecord[] = [
       // Month 1: 51M general + 5M dedicated for Thú cưng. Spent 0 for Thú cưng
-      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '8/1/2026', isoDate: '2026-08-01', monthKey: '2026-08', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'i2', sheetType: 'Income', purchaseDate: '8/5/2026', isoDate: '2026-08-05', monthKey: '2026-08', category: 'Thú cưng', purchaseItem: 'Dedicated', amount: 5000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       // Month 2: 51M general
-      { id: 'i3', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i3', sheetType: 'Income', purchaseDate: '9/1/2026', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
     const result = computeMultiMonthRollover(records, [], {}, 'full');

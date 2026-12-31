@@ -86,10 +86,10 @@ test('P0.1: Active Credit (20–19) and BE Corp (26–25) cycles advance across 
 test('P0.2: Check tiền cumulative theoretical cash is invariant to UI rolloverMode and non-100% custom percentages', () => {
   const records: TransactionRecord[] = [
     mkTx({ id: 'old-inc', sheetType: 'Income', monthKey: '2026-03', isoDate: '2026-03-15', amount: 9000000 }),
-    mkTx({ id: 'inc-11', sheetType: 'Income', monthKey: '2026-11', isoDate: '2026-11-01', category: 'Lương Yes4All', amount: 30000000 }),
+    mkTx({ id: 'inc-11', sheetType: 'Income', monthKey: '2026-11', isoDate: '2026-11-01', category: 'Lương Heo', amount: 30000000 }),
     mkTx({ id: 'exp-11', sheetType: 'Expenses', monthKey: '2026-11', isoDate: '2026-11-05', amount: 10000000 }),
     mkTx({ id: 'tr-11', sheetType: 'Expenses', monthKey: '2026-11', isoDate: '2026-11-06', purchaseItem: '[Transfer] Chuyển quỹ Du lịch', amount: 2000000 }),
-    mkTx({ id: 'inc-12', sheetType: 'Income', monthKey: '2026-12', isoDate: '2026-12-01', category: 'Lương Yes4All', amount: 25000000 }),
+    mkTx({ id: 'inc-12', sheetType: 'Income', monthKey: '2026-12', isoDate: '2026-12-01', category: 'Lương Heo', amount: 25000000 }),
     mkTx({ id: 'exp-12', sheetType: 'Expenses', monthKey: '2026-12', isoDate: '2026-12-10', amount: 5000000 }),
   ];
 
@@ -221,12 +221,12 @@ test('P0.4 & P0.5: Offline Mèo wallet patches deep-merge cleanly and double off
 test('P1: CSV export includes UTF-8 BOM, both Income & Expenses, Note header, numeric negative refunds, and formula safety; parseDateString flags summary rows', () => {
   const csv = buildTransactionsCsvExport([
     mkTx({ id: 'e1', sheetType: 'Expenses', purchaseDate: '12/20/2026', category: 'Ăn uống', purchaseItem: 'Hoàn tiền Grab', amount: -250000, beCorp: -50000, credit: 0, note: ' =SUM(A1:A2)' }),
-    mkTx({ id: 'i1', sheetType: 'Income', purchaseDate: '12/01/2026', category: 'Lương Yes4All', purchaseItem: 'Lương T12', amount: 30000000, note: '' }),
+    mkTx({ id: 'i1', sheetType: 'Income', purchaseDate: '12/01/2026', category: 'Lương Heo', purchaseItem: 'Lương T12', amount: 30000000, note: '' }),
   ]);
 
   assert.equal(csv.startsWith('\uFEFFType,Purchase Date,Category,Purchase Item,Amount,BE Corp,Credit,Note\r\n'), true);
   assert.equal(csv.includes('Expenses,12/20/2026,Ăn uống,Hoàn tiền Grab,-250000,-50000,,\' =SUM(A1:A2)'), true);
-  assert.equal(csv.includes('Income,12/01/2026,Lương Yes4All,Lương T12,30000000,,,'), true);
+  assert.equal(csv.includes('Income,12/01/2026,Lương Heo,Lương T12,30000000,,,'), true);
   assert.equal(csv.includes("'-250000"), false);
 
   assert.equal(parseDateString('Tổng cộng').invalidDate, true);
@@ -379,11 +379,11 @@ test('Dashboard billing cycles lock strictly 1-to-1 per selected month while Che
 
 test('Check tiền theoretical cash includes external "Thu nhập riêng" budgetTransfers <= throughMonth, ignores internal/future transfers, matches full rollover 100%, and stays invariant across rollover modes', () => {
   const records: TransactionRecord[] = [
-    mkTx({ id: 'inc-10', sheetType: 'Income', monthKey: '2026-10', isoDate: '2026-10-01', category: 'Lương Yes4All', amount: 30000000 }),
+    mkTx({ id: 'inc-10', sheetType: 'Income', monthKey: '2026-10', isoDate: '2026-10-01', category: 'Lương Heo', amount: 30000000 }),
     mkTx({ id: 'exp-10', sheetType: 'Expenses', monthKey: '2026-10', isoDate: '2026-10-12', category: 'Ăn uống', amount: 18000000 }),
-    mkTx({ id: 'inc-11', sheetType: 'Income', monthKey: '2026-11', isoDate: '2026-11-01', category: 'Lương Yes4All', amount: 25000000 }),
+    mkTx({ id: 'inc-11', sheetType: 'Income', monthKey: '2026-11', isoDate: '2026-11-01', category: 'Lương Heo', amount: 25000000 }),
     mkTx({ id: 'exp-11', sheetType: 'Expenses', monthKey: '2026-11', isoDate: '2026-11-15', category: 'Thuê nhà', amount: 28000000 }),
-    mkTx({ id: 'inc-12', sheetType: 'Income', monthKey: '2026-12', isoDate: '2026-12-01', category: 'Lương Yes4All', amount: 20000000 }),
+    mkTx({ id: 'inc-12', sheetType: 'Income', monthKey: '2026-12', isoDate: '2026-12-01', category: 'Lương Heo', amount: 20000000 }),
     mkTx({ id: 'exp-12', sheetType: 'Expenses', monthKey: '2026-12', isoDate: '2026-12-22', category: 'Ăn uống', amount: 15000000, credit: 1525000 }),
     // Legacy expense-tab transfer pair (net 0, must be excluded from external expenses)
     mkTx({ id: 'leg-tr-1', sheetType: 'Expenses', monthKey: '2026-10', isoDate: '2026-10-08', category: 'Giải trí Heo', purchaseItem: 'Cho Mèo', amount: 100000 }),

@@ -121,10 +121,10 @@ test('Privacy Mode: removed runway is not rendered and Monthly Report keeps shar
   assert.match(report, /handleDownloadImage/);
 });
 
-test('PWA: cache namespace advances to v37 after eliminating all mobile UI overflows', () => {
+test('PWA: cache namespace advances to v38 after consolidating salary categories to Lương Heo and Lương Mèo', () => {
   const serviceWorker = fs.readFileSync(
     path.join(process.cwd(), 'public/sw.js'),
     'utf8'
   );
-  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v37'/);
+  assert.match(serviceWorker, /CACHE_NAME = 'heomeo-pwa-v38'/);
 });

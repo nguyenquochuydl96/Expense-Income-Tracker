@@ -656,7 +656,7 @@ describe('apps-script/Code.gs hardening & 2-way sync safety', () => {
         name: 'Income',
         rows: [
           ['Date', 'Source', 'Description', 'Amount', 'Month', 'txId'],
-          ['10/01/2026', 'Lương Yes4All', 'Lương tháng 10', 30000000, '10/1/2026', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+          ['10/01/2026', 'Lương Heo', 'Lương tháng 10', 30000000, '10/1/2026', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
         ],
       },
       { name: 'Budget Transfers', rows: [['Date', 'From', 'To', 'Amount', 'Desc', 'Month', 'txId']] },

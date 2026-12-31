@@ -76,7 +76,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
         setCategory('__CUSTOM__');
         setCustomCategory(record.category);
       } else {
-        setCategory(record.category || (record.sheetType === 'Expenses' ? 'Ăn uống' : 'Lương Yes4All'));
+        setCategory(record.category || (record.sheetType === 'Expenses' ? 'Ăn uống' : 'Lương Heo'));
         setCustomCategory('');
       }
 
@@ -241,7 +241,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 onClick={() => {
                   syncedAmountSourceRef.current = 'none';
                   setSheetType('Income');
-                  if (!INCOME_CATEGORIES.includes(category as any)) setCategory('Lương Yes4All');
+                  if (!INCOME_CATEGORIES.includes(category as any)) setCategory('Lương Heo');
                 }}
                 className={`py-1.5 text-xs font-semibold rounded-lg transition-all ${
                   sheetType === 'Income'

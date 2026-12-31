@@ -33,11 +33,11 @@ describe('Tier 4 - Scenario 1: Full-Month Dual-Income Family Living Simulation',
     // Yes4All: 30,000,000 VND, BE: 21,000,000 VND -> 51,000,000 VND
     transactions.push({
       id: 'inc-y4a', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'Lương Yes4All T10', amount: 30000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'Lương Heo T10', amount: 30000000, beCorp: 0, credit: 0, source: 'google_sheet'
     });
     transactions.push({
       id: 'inc-be', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương BE', purchaseItem: 'Lương BE T10', amount: 21000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Mèo', purchaseItem: 'Lương Mèo T10', amount: 21000000, beCorp: 0, credit: 0, source: 'google_sheet'
     });
 
     // Day 2: House rent paid (8,500,000 VND)
@@ -198,7 +198,7 @@ describe('Tier 4 - Scenario 4: Bonus Influx & Dedicated Income Travel Project', 
     // General monthly salary = 51M VND
     transactions.push({
       id: 'inc-salary', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'Lương chính', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'Lương chính', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     });
 
     // Dedicated performance bonus earmarked specifically for Du lịch = 15,000,000 VND
@@ -215,7 +215,7 @@ describe('Tier 4 - Scenario 4: Bonus Influx & Dedicated Income Travel Project', 
     // November general salary (51M) to check carryover
     transactions.push({
       id: 'inc-nov', sheetType: 'Income', purchaseDate: '11/1/2026', isoDate: '2026-11-01', monthKey: '2026-11',
-      category: 'Lương Yes4All', purchaseItem: 'Lương T11', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'Lương T11', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     });
 
     const result = computeMultiMonthRollover(transactions, [], {}, 'full');
@@ -261,7 +261,7 @@ describe('Tier 4 - Scenario 5: Multi-Month Stress Test with Rollover Deficit Rec
       const [y, mm] = m.split('-');
       transactions.push({
         id: `inc-${m}`, sheetType: 'Income', purchaseDate: `${parseInt(mm, 10)}/1/${y}`, isoDate: `${m}-01`, monthKey: m,
-        category: 'Lương Yes4All', purchaseItem: 'Lương', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet'
+        category: 'Lương Heo', purchaseItem: 'Lương', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet'
       });
     }
 

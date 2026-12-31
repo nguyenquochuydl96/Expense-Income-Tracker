@@ -43,7 +43,7 @@ describe('Challenger M4.1: 60-Month Long-Range Rollover & Conservation Stress Te
         purchaseDate: `${mKey}-01`,
         isoDate: `${mKey}-01`,
         monthKey: mKey,
-        category: 'Lương Yes4All',
+        category: 'Lương Heo',
         purchaseItem: `Lương tháng ${mKey}`,
         amount: 50000000,
         beCorp: 0,
@@ -134,7 +134,7 @@ describe('Challenger M4.1: 60-Month Long-Range Rollover & Conservation Stress Te
       purchaseDate: `${mKey}-01`,
       isoDate: `${mKey}-01`,
       monthKey: mKey,
-      category: 'Lương Yes4All',
+      category: 'Lương Heo',
       purchaseItem: 'Salary',
       amount: 47500000,
       beCorp: 0,
@@ -161,15 +161,15 @@ describe('Challenger M4.1: 60-Month Long-Range Rollover & Conservation Stress Te
     const months = ['2025-11', '2025-12', '2026-01', '2026-02'];
     const records: TransactionRecord[] = [
       // Month 1: Large surplus (Budget ~7M, spent 1M -> Surplus +6M)
-      { id: 'i1', sheetType: 'Income', purchaseDate: '2025-11-01', isoDate: '2025-11-01', monthKey: '2025-11', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i1', sheetType: 'Income', purchaseDate: '2025-11-01', isoDate: '2025-11-01', monthKey: '2025-11', category: 'Lương Heo', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'e1', sheetType: 'Expenses', purchaseDate: '2025-11-05', isoDate: '2025-11-05', monthKey: '2025-11', category: 'Ăn uống', purchaseItem: 'Food', amount: 1000000, beCorp: 0, credit: 0, source: 'google_sheet' },
 
       // Month 2: Deficit (Budget ~7M, spent 12M -> Deficit)
-      { id: 'i2', sheetType: 'Income', purchaseDate: '2025-12-01', isoDate: '2025-12-01', monthKey: '2025-12', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i2', sheetType: 'Income', purchaseDate: '2025-12-01', isoDate: '2025-12-01', monthKey: '2025-12', category: 'Lương Heo', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'e2', sheetType: 'Expenses', purchaseDate: '2025-12-05', isoDate: '2025-12-05', monthKey: '2025-12', category: 'Ăn uống', purchaseItem: 'Food', amount: 12000000, beCorp: 0, credit: 0, source: 'google_sheet' },
 
       // Month 3: Next month carryover must inherit deficit, but month 2 should NOT have inherited surplus
-      { id: 'i3', sheetType: 'Income', purchaseDate: '2026-01-01', isoDate: '2026-01-01', monthKey: '2026-01', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i3', sheetType: 'Income', purchaseDate: '2026-01-01', isoDate: '2026-01-01', monthKey: '2026-01', category: 'Lương Heo', purchaseItem: 'Salary', amount: 47500000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
     const res = computeMultiMonthRollover(records, [], {}, 'deficit_only');
@@ -215,7 +215,7 @@ describe('Challenger M4.2: Dedicated Income Partitioning & Vietnamese Diacritics
 
   test('M4.2.3: Dedicated income exclusively increases the targeted category budget', () => {
     const records: TransactionRecord[] = [
-      { id: 'i-gen', sheetType: 'Income', purchaseDate: '2026-09-01', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i-gen', sheetType: 'Income', purchaseDate: '2026-09-01', isoDate: '2026-09-01', monthKey: '2026-09', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'i-ded', sheetType: 'Income', purchaseDate: '2026-09-02', isoDate: '2026-09-02', monthKey: '2026-09', category: 'Thú cưng hỗ trợ', purchaseItem: 'Ded', amount: 3000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
@@ -240,7 +240,7 @@ describe('Challenger M4.3: Virtual Budget Transfer Exclusion & Net Zero Conserva
     const records: TransactionRecord[] = [
       { id: 'e-normal', sheetType: 'Expenses', purchaseDate: '2026-10-02', isoDate: '2026-10-02', monthKey: '2026-10', category: 'Ăn uống', purchaseItem: 'Bữa trưa', amount: 150000, beCorp: 0, credit: 0, source: 'google_sheet' },
       { id: 'e-transfer', sheetType: 'Expenses', purchaseDate: '2026-10-03', isoDate: '2026-10-03', monthKey: '2026-10', category: 'Ăn uống', purchaseItem: '[Transfer] Qua Thú cưng', amount: 500000, beCorp: 0, credit: 0, source: 'google_sheet' },
-      { id: 'i-salary', sheetType: 'Income', purchaseDate: '2026-10-01', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
+      { id: 'i-salary', sheetType: 'Income', purchaseDate: '2026-10-01', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet' },
     ];
 
     expect(isBudgetTransferRecord(records[1])).toBe(true);
@@ -262,7 +262,7 @@ describe('Challenger M4.3: Virtual Budget Transfer Exclusion & Net Zero Conserva
     ];
 
     const income: TransactionRecord = {
-      id: 'i-1', sheetType: 'Income', purchaseDate: '2026-10-01', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Yes4All', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      id: 'i-1', sheetType: 'Income', purchaseDate: '2026-10-01', isoDate: '2026-10-01', monthKey: '2026-10', category: 'Lương Heo', purchaseItem: 'Salary', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     const res = computeMultiMonthRollover([income], transfers, {}, 'full');

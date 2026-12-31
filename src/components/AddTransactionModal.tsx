@@ -130,15 +130,6 @@ const CATEGORY_DEFAULT_SUGGESTIONS: Record<string, { item: string; typicalAmount
     { item: 'Tiền phòng khách sạn' },
     { item: 'Chi phí ăn uống du lịch' },
   ],
-  'Lương Yes4All': [
-    { item: 'Lương Yes4All chuyển khoản' },
-    { item: 'Thưởng KPI Yes4All' },
-    { item: 'Phụ cấp Yes4All' },
-  ],
-  'Lương BE': [
-    { item: 'Lương BE chuyển khoản' },
-    { item: 'Thưởng dự án BE' },
-  ],
   'Công đoàn Yes4All': [
     { item: 'Trợ cấp công đoàn Yes4All' },
     { item: 'Quà lễ tết công đoàn Yes4All' },
@@ -157,10 +148,12 @@ const CATEGORY_DEFAULT_SUGGESTIONS: Record<string, { item: string; typicalAmount
   ],
   'Lương Heo': [
     { item: 'Lương Heo' },
-    { item: 'Thưởng Heo' },
+    { item: 'Thưởng KPI Heo' },
+    { item: 'Phụ cấp Heo' },
   ],
   'Lương Mèo': [
     { item: 'Lương Mèo' },
+    { item: 'Thưởng dự án Mèo' },
     { item: 'Thưởng Mèo' },
   ],
 };
@@ -238,7 +231,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         setIsoDate(initialPreset.isoDate || getTodayIsoDate());
         setCategory(
           initialPreset.category ||
-            (targetSheet === 'Expenses' ? 'Ăn uống' : 'Lương Yes4All')
+            (targetSheet === 'Expenses' ? 'Ăn uống' : 'Lương Heo')
         );
         setPurchaseItem(initialPreset.purchaseItem || '');
         setAmountStr(
@@ -285,7 +278,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setCreditStr('');
     } else {
       setSheetType(mode);
-      setCategory(mode === 'Expenses' ? 'Ăn uống' : 'Lương Yes4All');
+      setCategory(mode === 'Expenses' ? 'Ăn uống' : 'Lương Heo');
       setCustomCategory('');
       if (mode === 'Income') {
         setBeCorpStr('');

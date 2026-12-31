@@ -43,14 +43,12 @@ const EXPENSE_CATEGORIES = [
 ];
 
 const INCOME_CATEGORIES = [
-  'Lương Yes4All',
-  'Lương BE',
+  'Lương Heo',
+  'Lương Mèo',
   'Công đoàn Yes4All',
   'Công đoàn BE',
   'Chứng khoán',
   'Bán hàng',
-  'Lương Heo',
-  'Lương Mèo',
   'Khác'
 ];
 

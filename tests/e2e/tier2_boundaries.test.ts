@@ -138,7 +138,7 @@ describe('Tier 2 - Boundary 2: Negative Refunds, Reversals & Offsets', () => {
 
     const income: TransactionRecord = {
       id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     const result = computeMultiMonthRollover([income, legacyTransfer], [], {}, 'full');
@@ -154,7 +154,7 @@ describe('Tier 2 - Boundary 2: Negative Refunds, Reversals & Offsets', () => {
   test('T2.B2.5: Category with net negative spending (refunds exceed spend) generates surplus', () => {
     const income: TransactionRecord = {
       id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     // Category "Du lịch": initial spend 500k, refund 1M -> net spent -500k
@@ -178,7 +178,7 @@ describe('Tier 2 - Boundary 3: Zero Budgets, 0% Allocations & Empty States', () 
   test('T2.B3.1: Category with 0% allocation produces 0 base budget', () => {
     const income: TransactionRecord = {
       id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'S', amount: 50000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'S', amount: 50000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     // Custom percentage 0% for 'Shopping'
@@ -194,7 +194,7 @@ describe('Tier 2 - Boundary 3: Zero Budgets, 0% Allocations & Empty States', () 
   test('T2.B3.2: Category with 0 transactions has 0 spent, remaining = effectiveBudget, pctUsed = 0', () => {
     const income: TransactionRecord = {
       id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     const result = computeMultiMonthRollover([income], [], {}, 'full');
@@ -210,7 +210,7 @@ describe('Tier 2 - Boundary 3: Zero Budgets, 0% Allocations & Empty States', () 
   test('T2.B3.3: Category with 0 effective budget but non-zero spending sets isOver = true and pctUsed capped', () => {
     const income: TransactionRecord = {
       id: 'i1', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'S', amount: 50000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'S', amount: 50000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
     const expense: TransactionRecord = {
       id: 'e1', sheetType: 'Expenses', purchaseDate: '10/10/2026', isoDate: '2026-10-10', monthKey: '2026-10',
@@ -311,7 +311,7 @@ describe('Tier 2 - Boundary 5: Malformed Inputs, Missing Fields & Unicode', () =
 
     const income: TransactionRecord = {
       id: 'inc', sheetType: 'Income', purchaseDate: '10/1/2026', isoDate: '2026-10-01', monthKey: '2026-10',
-      category: 'Lương Yes4All', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
+      category: 'Lương Heo', purchaseItem: 'S', amount: 51000000, beCorp: 0, credit: 0, source: 'google_sheet'
     };
 
     const result = computeMultiMonthRollover([income, tx]);
